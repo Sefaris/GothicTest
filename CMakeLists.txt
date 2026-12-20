@@ -28,14 +28,14 @@ if(GOTHICTEST_BUILD_PLUGIN)
     enable_language(RC)
     include(cmake/Notices.cmake)
     set(adapter_sources
-        Plugin.cpp Engine.hpp
-        Session.cpp Session.hpp Playback.hpp
-        Inspect.cpp Inspect.hpp GameEncoding.hpp
-        Capture.cpp Capture.hpp
-        Input.cpp Input.hpp
-        Dialogue.cpp Dialogue.hpp
-        Trade.cpp Trade.hpp
-        WorldActions.cpp WorldActions.hpp
+        src/Plugin.cpp src/Engine.hpp
+        src/Session.cpp src/Session.hpp src/Playback.hpp
+        src/Inspect.cpp src/Inspect.hpp src/GameEncoding.hpp
+        src/Capture.cpp src/Capture.hpp
+        src/Input.cpp src/Input.hpp
+        src/Dialogue.cpp src/Dialogue.hpp
+        src/Trade.cpp src/Trade.hpp
+        src/WorldActions.cpp src/WorldActions.hpp
     )
     # The SDK definitions and shared pipe/capture code are linked once.
     # No engine-specific objects cross the adapter boundary.
@@ -47,9 +47,9 @@ if(GOTHICTEST_BUILD_PLUGIN)
     target_link_libraries(GothicTestClassic PRIVATE union_api_lib)
 
     add_library(GothicTest SHARED ${adapter_sources} $<TARGET_OBJECTS:GothicTestClassic>
-        Channel.cpp Channel.hpp CommandBuffer.hpp
-        Protocol.cpp Protocol.hpp
-        DxCapture.cpp DxCapture.hpp TestMouse.cpp
+        src/Channel.cpp src/Channel.hpp src/CommandBuffer.hpp
+        src/Protocol.cpp src/Protocol.hpp
+        src/DxCapture.cpp src/DxCapture.hpp src/TestMouse.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/Bridge.rc")
     target_compile_definitions(GothicTest PRIVATE __G1 UNION_MULTIPLATFORM)
     target_compile_features(GothicTest PRIVATE cxx_std_17)
@@ -59,7 +59,8 @@ if(GOTHICTEST_BUILD_PLUGIN)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(GothicProtocolTests tests/ProtocolTests.cpp Protocol.cpp)
+    add_executable(GothicProtocolTests tests/ProtocolTests.cpp src/Protocol.cpp)
+    target_include_directories(GothicProtocolTests PRIVATE src)
     target_compile_features(GothicProtocolTests PRIVATE cxx_std_17)
     if(MSVC)
         target_compile_options(GothicProtocolTests PRIVATE /W4 /utf-8)

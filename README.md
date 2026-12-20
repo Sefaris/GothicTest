@@ -24,12 +24,12 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
-| Game | Tested engine | Executable used in local tests | Merchant mode |
-| --- | --- | --- | --- |
-| Gothic I Classic | 1.08k_mod | `GothicMod.exe` | Barter with two pending trays |
-| Gothic II Night of the Raven | 2.6 (fix) | `Gothic2.exe` | Immediate gold transfers |
+| Game edition | Tested engine version | Executable |
+| --- | --- | --- |
+| Gothic I Classic | 1.08k_mod | `GothicMod.exe` |
+| Gothic II Night of the Raven | 2.6 (fix) | `Gothic2.exe` |
 
-The plugin detects the running engine through Union. Use a profile and starting state appropriate for that game. The two editions have different worlds, scripts and save formats. The bridge speaks [protocol 1](docs/protocol.md).
+Both editions require Union and use the same x86 DLL. The bridge detects the engine at startup and communicates with the runner over [protocol 1](docs/protocol.md).
 
 ## Run a first test
 
@@ -66,7 +66,11 @@ Run it with `npm run tests:run -- --headless --screenshots manual`. The bridge w
 
 ## Development
 
-From a Windows checkout with Visual Studio Build Tools, CMake, Ninja, Git and PowerShell installed, run the following commands.
+The plugin sources and private headers live in [src/](src/). The [tests/](tests/) directory contains the portable protocol tests. See the [source map](docs/development.md#source-map) for individual modules.
+
+The repository includes two [C++ skills](.agents/skills/README.md) for development and code review. [AGENTS.md](AGENTS.md) explains when to use each guide.
+
+From the repository root on Windows with Visual Studio Build Tools, CMake, Ninja, Git and PowerShell installed, run the following commands.
 
 ```powershell
 ./scripts/fetch-sdk.ps1

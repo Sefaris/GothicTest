@@ -35,15 +35,17 @@ ctest --test-dir checks --output-on-failure --no-tests=error
 
 ## Source map
 
+The [src](../src) directory contains the plugin implementation and its private headers. [Protocol tests](../tests/ProtocolTests.cpp) include the portable headers from the same directory and compile without the game SDK.
+
 | Files | Responsibility |
 | --- | --- |
-| [Engine.hpp](../Engine.hpp), [Plugin.cpp](../Plugin.cpp) | Select the Union hook space, input hooks and menu entry. |
-| [Channel.cpp](../Channel.cpp), [CommandBuffer.hpp](../CommandBuffer.hpp), [Protocol.cpp](../Protocol.cpp) | Read the named pipe, frame replies and validate command arguments. |
-| [Session.cpp](../Session.cpp), [Playback.hpp](../Playback.hpp) | Load worlds, advance frames, hand control back to the player and shut down. |
-| [Inspect.cpp](../Inspect.cpp), [GameEncoding.hpp](../GameEncoding.hpp) | Read game state and convert game text to UTF-8. |
-| [WorldActions.cpp](../WorldActions.cpp), [Dialogue.cpp](../Dialogue.cpp), [Trade.cpp](../Trade.cpp) | Perform world actions, select dialogue entries and operate merchant views. |
-| [Capture.cpp](../Capture.cpp), [DxCapture.cpp](../DxCapture.cpp) | Read the game renderer's frame. |
-| [Input.cpp](../Input.cpp), [TestMouse.cpp](../TestMouse.cpp) | Simulate keys and keep the pointer available during automated sessions. |
+| [Engine.hpp](../src/Engine.hpp), [Plugin.cpp](../src/Plugin.cpp) | Select the Union hook space, input hooks and menu entry. |
+| [Channel.cpp](../src/Channel.cpp), [CommandBuffer.hpp](../src/CommandBuffer.hpp), [Protocol.cpp](../src/Protocol.cpp) | Read the named pipe, frame replies and validate command arguments. |
+| [Session.cpp](../src/Session.cpp), [Playback.hpp](../src/Playback.hpp) | Load worlds, advance frames, hand control back to the player and shut down. |
+| [Inspect.cpp](../src/Inspect.cpp), [GameEncoding.hpp](../src/GameEncoding.hpp) | Read game state and convert game text to UTF-8. |
+| [WorldActions.cpp](../src/WorldActions.cpp), [Dialogue.cpp](../src/Dialogue.cpp), [Trade.cpp](../src/Trade.cpp) | Perform world actions, select dialogue entries and operate merchant views. |
+| [Capture.cpp](../src/Capture.cpp), [DxCapture.cpp](../src/DxCapture.cpp) | Read the game renderer's frame. |
+| [Input.cpp](../src/Input.cpp), [TestMouse.cpp](../src/TestMouse.cpp) | Simulate keys and keep the pointer available during automated sessions. |
 
 CMake compiles each engine-facing translation unit twice. The Classic and Night of the Raven adapters use separate namespaces. Only the matching hook space activates. Keep engine-specific structures inside their adapter. Compile protocol and pipe code once.
 

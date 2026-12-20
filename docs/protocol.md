@@ -80,4 +80,4 @@ bridge → true
 
 The snapshot contains world time, the hero, focus, HUD text, dialogue and merchant state, collision flags and capture readiness. Character coordinates use X and Z as the horizontal plane and Y as height. `oneHanded` is a talent rank in Classic and the hit chance in Night of the Raven.
 
-The public TypeScript API provides typed locators for these fields. For raw integrations consult [Protocol.cpp](../Protocol.cpp), [Channel.cpp](../Channel.cpp), [Inspect.cpp](../Inspect.cpp) and [Trade.cpp](../Trade.cpp).
+The public TypeScript API provides typed locators for these fields. For raw integrations consult [Protocol.cpp](../src/Protocol.cpp), [Channel.cpp](../src/Channel.cpp), [Inspect.cpp](../src/Inspect.cpp) and [Trade.cpp](../src/Trade.cpp).

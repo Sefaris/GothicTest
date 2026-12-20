@@ -1,8 +1,11 @@
-#include "../Protocol.hpp"
-#include "../GameEncoding.hpp"
-#include "../CommandBuffer.hpp"
-#include "../Playback.hpp"
+#include "CommandBuffer.hpp"
+#include "GameEncoding.hpp"
+#include "Playback.hpp"
+#include "Protocol.hpp"
+
 #include <stdexcept>
+#include <string>
+
 using namespace gothicTest;
 
 int main() {
