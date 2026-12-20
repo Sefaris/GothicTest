@@ -1,0 +1,26 @@
+name: Build GothicTest
+description: Build the x86 bridge with the pinned Union SDK and test its protocol without launching a game.
+inputs:
+  directory:
+    description: Root of the native project
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - name: Fetch the pinned Union SDK
+      shell: pwsh
+      working-directory: ${{ inputs.directory }}
+      run: ./scripts/fetch-sdk.ps1
+    - name: Compile the two adapters and run CTest
+      shell: cmd
+      working-directory: ${{ inputs.directory }}
+      run: call build.cmd
+    - name: Verify PE32, machine type and embedded version
+      shell: pwsh
+      working-directory: ${{ inputs.directory }}
+      run: ./scripts/check-dll.ps1
+    - uses: actions/upload-artifact@v7
+      with:
+        name: gothic-test-x86
+        if-no-files-found: error
+        path: ${{ inputs.directory }}/artifacts/GothicTest.dll

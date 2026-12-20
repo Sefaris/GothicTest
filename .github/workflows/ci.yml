@@ -1,0 +1,34 @@
+name: Check GothicTest
+on:
+  pull_request:
+  push:
+    branches-ignore: [master]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configure protocol tests with sanitizers
+        run: >-
+          cmake -S . -B checks -DGOTHICTEST_BUILD_PLUGIN=OFF
+          -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+      - run: cmake --build checks --parallel
+      - run: ctest --test-dir checks --output-on-failure --no-tests=error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build

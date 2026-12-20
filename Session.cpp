@@ -1,0 +1,263 @@
+#include "Session.hpp"
+#include "Capture.hpp"
+#include "Channel.hpp"
+#include "DxCapture.hpp"
+#include "Dialogue.hpp"
+#include "Trade.hpp"
+#include "WorldActions.hpp"
+#include "Input.hpp"
+#include "Inspect.hpp"
+#include <chrono>
+#include <optional>
+#include <stdexcept>
+#include <thread>
+#include <ZenGin/zGothicAPI.h>
+
+namespace gothicTest::GT_VARIANT {
+using namespace GT_API;
+namespace {
+// Keep scripted movement and dialogue independent of the renderer's FPS.
+class FixedStep {
+    float& step_;
+    const float previous_;
+public:
+    FixedStep(float& step, float value) noexcept : step_(step), previous_(step) { step_ = value; }
+    ~FixedStep() { step_ = previous_; }
+    FixedStep(const FixedStep&) = delete;
+    FixedStep& operator=(const FixedStep&) = delete;
+};
+
+void silenceGame() {
+    if (zsound) zsound->SetMasterVolume(0.0f);
+    if (zmusic) zmusic->SetVolume(0.0f);
+}
+
+struct TestViews {
+    int previous = zoptions->ReadBool("GAME", "animatedWindows", 1);
+    TestViews() { zoptions->WriteBool("GAME", "animatedWindows", 0, 1); }
+    ~TestViews() {
+        zoptions->WriteBool("GAME", "animatedWindows", previous, 1);
+        if (ogame) ogame->UpdateViewSettings();
+        oCInformationManager::GetInformationManager().UpdateViewSettings();
+    }
+};
+}
+
+bool Session::serve(Channel& channel) {
+    TestViews views;
+    char multiplier[2]{};
+    if (GetEnvironmentVariableA("GOTHIC_TEST_SPEED", multiplier, 2) == 1)
+        timeMultiplier_ = timeMultiplier(multiplier[0]);
+    char headed[2]{};
+    visible_ = GetEnvironmentVariableA("GOTHIC_TEST_HEADED", headed, 2) == 1 && headed[0] == '1';
+    if (!visible_) silenceGame();
+    if (zinput) zinput->SetDeviceEnabled(zINPUT_MOUSE, 0);
+    if (visible_ && hWndApp) {
+        // Keep the game next to Studio without stealing focus on each step.
+        SetWindowPos(hWndApp, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(hWndApp, HWND_TOP, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    char captureSetting[2]{};
+    capture_ = GetEnvironmentVariableA("GOTHIC_TEST_CAPTURE", captureSetting, 2) != 1 || captureSetting[0] != '0';
+    if (capture_) initDxCapture();
+    channel.send({"{\"protocol\":1}"});
+    std::string line;
+    while (!manager_.exitGame && channel.receive(line)) {
+        Reply reply;
+        try {
+            const auto command = parse(line);
+            if (command.action == Action::Quit) {
+                // This session bypasses the menu's normal "Quit" command.
+                zoptions->WriteBool("INTERNAL", "gameAbnormalExit", 0, 0);
+                zoptions->Save("Gothic.ini");
+                channel.send({"true"});
+                return false;
+            }
+            if (command.action == Action::Play) {
+                if (!visible_ || !loaded_ || !ogame || !player)
+                    throw std::runtime_error("Play requires a loaded game window");
+                if (!SetEnvironmentVariableA("GOTHIC_TEST_SESSION", nullptr))
+                    throw std::runtime_error("Could not release game session");
+                manager_.gameIdle = manager_.dontStartGame = 0;
+#ifndef GOTHICTEST_G1
+                manager_.exitSession = 0;
+#endif
+                if (ogame->IsOnPause()) ogame->Unpause();
+                if (zinput) {
+                    zinput->ClearKeyBuffer();
+                    zinput->SetDeviceEnabled(zINPUT_MOUSE, 1);
+                }
+                channel.send({"true"});
+                return true;
+            }
+            reply = run(command);
+        } catch (const std::exception& e) {
+            reply.json = "{\"error\":" + quote(e.what()) + "}";
+        }
+        channel.send(reply);
+    }
+    return false;
+}
+
+void Session::advance(int count) {
+    // Pace the rendered frames, never the loading screen or a paused debugger.
+    // Start a new clock per command so Next cannot cause a catch-up burst.
+    const bool live = visible_ && loaded_;
+    std::optional<FixedStep> time;
+    auto deadline = std::chrono::steady_clock::now();
+    if (loaded_ && ogame && !skippingSpeech()) time.emplace(ogame->timeStep, 0.025f);
+    for (int i = 0; i < count; ++i) {
+        if (live && !pumpMessages()) manager_.exitGame = 1;
+        if (!ogame || !player || !ogame->GetGameWorld() || manager_.exitGame)
+            throw std::runtime_error("Session lost");
+        if (loaded_ && ogame->IsOnPause()) ogame->Unpause();
+        if (skippingSpeech()) alignDialogueTurn();
+        FrameCapture frame(capture_ && i == count - 1);
+        ogame->Render();
+        ogame->RenderBlit();
+        ++frame_;
+        if (live) {
+            deadline += frameInterval(timeMultiplier_);
+            std::this_thread::sleep_until(deadline);
+        }
+    }
+}
+
+void Session::load(int slot) {
+    const bool fresh = slot == 0;
+    if (!fresh) {
+        auto entry = manager_.savegameManager->GetSavegame(slot);
+        if (!entry || !entry->DoesSavegameExist()) throw std::invalid_argument("Empty save slot");
+    }
+    loaded_ = false;
+    manager_.gameSession->SetShowPlayerStatus(0);
+    manager_.PreMenu();
+    if (fresh) {
+        if (!zgameoptions) throw std::runtime_error("No game profile loaded");
+        auto world = zgameoptions->ReadString("SETTINGS", "world", "");
+        if (!world.Length()) throw std::runtime_error("Missing world in profile SETTINGS");
+        manager_.GameSessionReset();
+        manager_.gameSession->LoadGame(-2, world);
+    } else {
+        manager_.Read_Savegame(slot);
+    }
+    if (!player || !ogame || !ogame->GetGameWorld()) throw std::runtime_error("Load failed");
+    manager_.introActive = 0;
+    manager_.PostMenu(zSTRING(fresh ? "NEW_GAME" : "SAVEGAME_LOAD"));
+    ogame->UpdateViewSettings();
+    oCInformationManager::GetInformationManager().UpdateViewSettings();
+    // We replace the main menu loop. Its startup view otherwise stays on
+    // top of the 3D scene, even after the world is ready and the HUD updates.
+    if (manager_.initScreen) manager_.InitScreen_Close();
+    if (!visible_) silenceGame();
+    ogame->SetShowPlayerStatus(1);
+    if (ogame->IsOnPause()) ogame->Unpause();
+    frame_ = 0;
+    // Let views that pause the game while preparing their data finish and
+    // redraw before exposing the first screenshot to the runner.
+    int readyFrames = 0;
+    do {
+        advance(1);
+        if (frame_ > 3000) throw std::runtime_error("World entry timed out");
+        bool loading = ogame->inLoadSaveGame || ogame->IsOnPause();
+#ifndef GOTHICTEST_G1
+        loading |= ogame->m_bWorldEntered != 0;
+#endif
+        if (loading)
+            readyFrames = 0;
+        else
+            ++readyFrames;
+    } while (readyFrames < 3);
+    loaded_ = true;
+}
+
+Reply Session::run(const Command& command) {
+    if (command.action == Action::NewGame) load(0);
+    if (command.action == Action::Load) load(command.number);
+    if (!loaded_ || !ogame || !player || !ogame->GetGameWorld())
+        throw std::runtime_error("Call game.load(slot) or game.newGame() first");
+    switch (command.action) {
+    case Action::Shot:
+        if (!capture_) throw std::runtime_error("Screenshots disabled for this run");
+        return capture();
+    case Action::Place:
+    case Action::Goto: {
+        if (inDialogue()) throw std::runtime_error("Finish the conversation before moving");
+        const FixedStep time(ogame->timeStep, 0.025f);
+        if (command.action == Action::Place) place(command);
+        else goToWaypoint(command.name);
+        advance(command.action == Action::Goto ? command.number : 20);
+        break;
+    }
+    case Action::Give: giveItem(command.name, command.number); break;
+    case Action::WaitUntil:
+    case Action::Equip:
+    case Action::SimulateKill: {
+        if (inDialogue() || player->inventory2.IsOpen() || player->IsDead())
+            throw std::runtime_error("Expected a living hero outside dialogue and inventory");
+        if (command.action == Action::WaitUntil) waitUntil(command.number);
+        else if (command.action == Action::Equip) equipItem(command.name);
+        else simulateKill(command.name);
+        advance(command.action == Action::WaitUntil ? 20 : 5);
+        break;
+    }
+    case Action::Distance: return {std::to_string(distanceTo(command))};
+    case Action::Knows: return {knows(command.name) ? "true" : "false"};
+    case Action::Offers: return {offers(command.name) ? "true" : "false"};
+    case Action::TradeStock: return inspectTrade();
+    case Action::TradeBuy:
+    case Action::TradeSell:
+    case Action::TradeOffer:
+    case Action::TradeRequest:
+    case Action::TradeAccept:
+    case Action::TradeReset:
+    case Action::TradeClose:
+        trade(command);
+        advance(4);
+        break;
+    case Action::Talk: talk(command.name); advance(3); break;
+    case Action::Choose: choose(command.name); advance(3); break;
+    case Action::Skip: {
+        SkipScope skip(timeMultiplier_);
+        skipSpeech();
+        const FixedStep time(ogame->timeStep, 0.04f);
+        advance(8);
+        break;
+    }
+    case Action::Walk: {
+        if (inDialogue()) throw std::runtime_error("Finish the conversation before moving");
+        const FixedStep time(ogame->timeStep, 0.025f);
+        if (distanceTo(command) <= command.number) break;
+        faceTarget(command);
+        {
+            KeyHold key(KEY_W);
+            zCInputCallback::DoEvents(KEY_W);
+            for (int i = 0; i < 90 && !inDialogue() && distanceTo(command) > command.number; ++i) {
+                faceTarget(command);
+                advance(5);
+            }
+        }
+        advance(3);
+        if (distanceTo(command) > command.number + 50)
+            throw std::runtime_error("Movement interrupted, distance remaining: " + std::to_string(distanceTo(command)));
+        break;
+    }
+    case Action::Key: {
+        const int code = keyCode(command.name);
+        {
+            KeyHold key(code);
+            zCInputCallback::DoEvents(code);
+            advance(command.number);
+        }
+        advance(1);
+        break;
+    }
+    case Action::Advance: advance(command.number); break;
+    case Action::NewGame:
+    case Action::Load: break;
+    default: return inspect(command, frame_);
+    }
+    return inspect({Action::State}, frame_);
+}
+
+} // namespace gothicTest::GT_VARIANT

@@ -1,0 +1,81 @@
+# GothicTest
+
+A Union plugin for driving Gothic from automated end-to-end tests. **One Windows x86 DLL supports both games.** It runs commands on the game thread, reads characters and quests, controls dialogue and trading, and captures frames for the test report.
+
+[Installation](#install-the-bridge) · [Compatibility](#compatibility) · [Protocol](docs/protocol.md) · [Build and release](docs/development.md) · [Changelog](CHANGELOG.md)
+
+## Install the bridge
+
+1. Open this repository's **GitHub Releases**. Download the **GothicTest.dll** asset from the release you want.
+2. Close the game. Use a dedicated test installation with Union and complete any first-run dialogs in a normal window.
+3. Move any previous bridge DLL outside `System/Autorun`. Make sure only one version of the plugin is installed.
+4. Copy the downloaded file to `<game>/System/Autorun/GothicTest.dll`. Repeat for a second installation if you test both games.
+
+```text
+Gothic/
+├── Data/
+└── System/
+    ├── Autorun/
+    │   └── GothicTest.dll
+    └── GothicGame.ini
+```
+
+The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2e-tests` npm package. Leave its executables in the test project. The only bridge file you need to download is the DLL.
+
+## Compatibility
+
+| Game | Tested engine | Executable used in local tests | Merchant mode |
+| --- | --- | --- | --- |
+| Gothic I Classic | 1.08k_mod | `GothicMod.exe` | Barter with two pending trays |
+| Gothic II Night of the Raven | 2.6 (fix) | `Gothic2.exe` | Immediate gold transfers |
+
+The plugin detects the running engine through Union. Use a profile and starting state appropriate for that game. The two editions have different worlds, scripts and save formats. The bridge speaks [protocol 1](docs/protocol.md).
+
+## Run a first test
+
+From a project with the runner installed, run `npx gothic-test init` and open `npm run tests:studio`. In **Settings**, choose the game edition, test folder and INI profile. Verify the checks for Union and the bridge. Save the settings.
+
+Use a test save with `game.load()`, or start the profile's initial world without a save. The following example can replace the generated `tests/hero.spec.ts`.
+
+```ts
+import { describe, expect, it } from '@sefaris/gothic-e2e-tests';
+
+describe('New game', () => {
+  it('enters the world with a living hero', async ({ game }) => {
+    const start = await game.newGame();
+    await expect(game.locator('hero.hp')).toBeGreaterThan(0);
+    await game.advance(20);
+    await expect(game.locator('frame')).toBeGreaterThan(start.frame);
+    await game.screenshot('World entry');
+  });
+});
+```
+
+Run it with `npm run tests:run -- --headless --screenshots manual`. The bridge waits for a runner session before taking control. Only a visible, loaded game can be handed back to the player. The test runner does not create a save automatically.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Studio cannot find the plugin | Select the directory containing `System` and `Data`. Verify the DLL filename and the Union installation in that copy. |
+| The game opens but the runner times out | Start the copy in a visible window, finish setup dialogs, then confirm the executable and profile. Close other Gothic processes before running again. |
+| The runner reports an incompatible protocol or unknown command | Check the DLL version in Windows file properties and update the bridge and runner together. Remove old copies from Autorun. |
+| The save slot is empty | Select a populated slot belonging to the active profile, or use `newGame()`. |
+| Text is unreadable | Check the runner's game language setting and the language in `SystemPack.ini`. |
+| A merchant refused the trade | Compare both inventories and the payment. In Classic, check the values of both trays before accepting. |
+
+## Development
+
+From a Windows checkout with Visual Studio Build Tools, CMake, Ninja, Git and PowerShell installed, run the following commands.
+
+```powershell
+./scripts/fetch-sdk.ps1
+./build.cmd
+./scripts/check-dll.ps1
+```
+
+The result is `artifacts/GothicTest.dll`. See [development and release instructions](docs/development.md) for a local SDK, portable tests, version checks and GitHub Actions. Building the bridge is independent of Node.js and Rust.
+
+## License
+
+The project's original source uses the [MIT license](LICENSE). The bridge embeds the notices for the Union SDK and its linked dependencies in the DLL. See [third-party components](docs/development.md#third-party-components).

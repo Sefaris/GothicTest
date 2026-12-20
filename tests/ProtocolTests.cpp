@@ -1,0 +1,57 @@
+#include "../Protocol.hpp"
+#include "../GameEncoding.hpp"
+#include "../CommandBuffer.hpp"
+#include "../Playback.hpp"
+#include <stdexcept>
+using namespace gothicTest;
+
+int main() {
+    static_assert(codePage("pl") == 1250 && codePage("ru") == 1251);
+    static_assert(codePage("de") == 1252 && codePage("en") == 1252);
+    static_assert(codePage("") == 0 && codePage("unknown") == 0);
+    CommandBuffer buffer;
+    std::string command;
+    if (!buffer.append("lo") || buffer.take(command) || !buffer.append("ad 1\nstate\nad") ||
+        !buffer.take(command) || command != "load 1" ||
+        !buffer.take(command) || command != "state" || buffer.take(command) ||
+        !buffer.append("vance 2\n") || !buffer.take(command) || command != "advance 2") return 3;
+    const std::string full(maxCommandBytes, 'x');
+    if (!buffer.append(full) || !buffer.append("\n") || !buffer.take(command) || command != full ||
+        !buffer.append(full) || buffer.append("x\n")) return 4;
+    static_assert(timeMultiplier('3') == 3 && timeMultiplier('5') == 5 && timeMultiplier('8') == 8);
+    static_assert(timeMultiplier('0') == 5 && timeMultiplier('X') == 5);
+    static_assert(frameInterval(1).count() == 25000 && frameInterval(5).count() == 5000);
+    static_assert(mouseGain(0) == 1 && mouseGain(17) == 1 && mouseGain(100) == 1);
+    static_assert(mouseGain(3) > 5 && mouseGain(0.5f) == mouseGain(1));
+    static_assert(mouseGain(2) * 2 == mouseGain(4) * 4);
+    static_assert(mouseGain(8) * 8 == mouseGain(4) * 4);
+    if (parse("buy ITFO_APPLE 2").action != Action::TradeBuy || parse("sell ITEM 3").number != 3 ||
+        parse("request ITEM 1").name != "ITEM" || parse("offer ORE 12").number != 12 ||
+        parse("stock").action != Action::TradeStock || parse("accepttrade").action != Action::TradeAccept ||
+        parse("resettrade").action != Action::TradeReset || parse("closetrade").action != Action::TradeClose) return 9;
+    if (parse("newgame").action != Action::NewGame || parse("load 20").number != 20 || parse("advance 1").action != Action::Advance ||
+        parse("npc PC_HERO").name != "PC_HERO" || parse("key SPACE 2").number != 2 ||
+        parse("give ITMI_GOLD 100").number != 100 || parse("walk CITY 120").action != Action::Walk ||
+        parse("talk NPC_1").action != Action::Talk || parse("choose DIA_A").action != Action::Choose ||
+        parse("offers DIA_A").action != Action::Offers ||
+        parse("waituntil 23 59").number != 1439 || parse("waituntil 0 0").number != 0 ||
+        parse("goto WP").number != 60 || parse("goto WP 3").number != 3 ||
+        parse("equip SWORD").action != Action::Equip || parse("simulatekill WOLF").action != Action::SimulateKill ||
+        parse("play").action != Action::Play || parse("setglobal FOO -2147483648").number != INT32_MIN ||
+        parse("journal").action != Action::Journal || parse("journal TOPIC_CITY").name != "TOPIC_CITY" ||
+        parse("knows DIA_B").action != Action::Knows || parse("goto WP").action != Action::Goto ||
+        parse("distance WP").action != Action::Distance || parse("skip").action != Action::Skip ||
+        parse("place -4 5 6").x != -4 || parse("move 10 -20 40").z != -20 ||
+        quote("a\"\r\\") != "\"a\\\"\\u000d\\\\\"") return 1;
+    for (auto input : {"", "stock 1", "offer ORE 0", "request ITEM -1", "buy X 10001", "sell A.B 1", "accepttrade X", "newgame 1", "load", "load 0", "load 21", "load -1", "load 1x", "key X 301",
+                       "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
+                       "give ITEM -1", "give ITEM 10001", "walk WP 0", "talk", "choose X Y", "skip 1",
+                       "offers", "offers DIA_A extra", "journal A.B", "journal A B",
+                       "play 1", "setglobal FOO", "setglobal A.B 1", "setglobal X 2147483648", "setglobal X 0 1",
+                       "equip", "equip SWORD 1", "waituntil 24 0", "waituntil 1", "waituntil 0 60", "simulatekill A.B",
+                       "goto WP 0", "goto WP 301",
+                       "place 1 2", "place 1 2 3 4", "move 0 0 -1", "place 0 NaN 0"}) {
+        try { parse(input); return 2; } catch (const std::invalid_argument&) {}
+    }
+    return 0;
+}

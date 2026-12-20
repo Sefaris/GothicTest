@@ -1,0 +1,64 @@
+# Developing GothicTest
+
+## Build the DLL
+
+Use a Windows machine with Git, PowerShell, Visual Studio 2022 Build Tools with x86 C++ and Windows SDK support, CMake 3.21 or newer, and Ninja. Start in the directory containing this project's CMakeLists.txt.
+
+```powershell
+./scripts/fetch-sdk.ps1
+./build.cmd
+./scripts/check-dll.ps1
+```
+
+The fetch script checks out a [pinned Union template revision](https://github.com/Patrix9999/union-plugin-template/tree/42a8a0cb61a5390696cdbcfe1a918c9e1b25b6f8) under `vendor/template` and initializes the Union dependencies. The build script finds MSVC with vswhere, activates the x86 tools, configures Ninja in Release mode, runs CTest and installs `artifacts/GothicTest.dll`. The checker reads the PE and version headers without loading the DLL.
+
+To reuse an existing SDK, skip the fetch step and set `$env:UNION_SDK` to an initialized `dependencies/union` directory before running `./build.cmd`. Use a fresh build directory when changing SDK revisions.
+
+For manual builds, run the following in a Visual Studio x86 developer shell.
+
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DUNION_SDK="$PWD/vendor/template/dependencies/union"
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure --no-tests=error
+cmake --install build --prefix artifacts
+```
+
+## Portable checks
+
+The parser, command buffering, encoding selection and timing arithmetic can be tested without Union, Windows or a game installation.
+
+```sh
+cmake -S . -B checks -DGOTHICTEST_BUILD_PLUGIN=OFF -DBUILD_TESTING=ON
+cmake --build checks
+ctest --test-dir checks --output-on-failure --no-tests=error
+```
+
+## Source map
+
+| Files | Responsibility |
+| --- | --- |
+| [Engine.hpp](../Engine.hpp), [Plugin.cpp](../Plugin.cpp) | Select the Union hook space, input hooks and menu entry. |
+| [Channel.cpp](../Channel.cpp), [CommandBuffer.hpp](../CommandBuffer.hpp), [Protocol.cpp](../Protocol.cpp) | Read the named pipe, frame replies and validate command arguments. |
+| [Session.cpp](../Session.cpp), [Playback.hpp](../Playback.hpp) | Load worlds, advance frames, hand control back to the player and shut down. |
+| [Inspect.cpp](../Inspect.cpp), [GameEncoding.hpp](../GameEncoding.hpp) | Read game state and convert game text to UTF-8. |
+| [WorldActions.cpp](../WorldActions.cpp), [Dialogue.cpp](../Dialogue.cpp), [Trade.cpp](../Trade.cpp) | Perform world actions, select dialogue entries and operate merchant views. |
+| [Capture.cpp](../Capture.cpp), [DxCapture.cpp](../DxCapture.cpp) | Read the game renderer's frame. |
+| [Input.cpp](../Input.cpp), [TestMouse.cpp](../TestMouse.cpp) | Simulate keys and keep the pointer available during automated sessions. |
+
+CMake compiles each engine-facing translation unit twice. The Classic and Night of the Raven adapters use separate namespaces. Only the matching hook space activates. Keep engine-specific structures inside their adapter. Compile protocol and pipe code once.
+
+## Test in the game locally
+
+Use separate Union installations and the same DLL in both. Record the DLL hash, profile, engine build and report path. Start with a new game or a known test save. Verify the opening interaction, a screenshot after loading and a clean exit. For trading, check an accepted and a refused gold purchase in Gothic II. In Gothic I verify an underpaid offer, a reset and an accepted barter proposal. Use a visible run to verify input and manual handoff when those paths change.
+
+## GitHub Actions
+
+[CI](../.github/workflows/ci.yml) runs portable tests with Clang address and undefined behavior sanitizers on Linux. A Windows job builds both adapters with the pinned SDK, runs CTest and checks the DLL. GitHub-hosted jobs do not launch Gothic.
+
+Each push to `master` starts [Release GothicTest](../.github/workflows/release.yml). It calls CI once and drafts a GitHub release for that exact commit after both jobs pass. The draft includes **GothicTest.dll** as its only uploaded asset. The notes contain its SHA-256 checksum and commit. Download the DLL directly from the published release.
+
+The draft tag combines the product version embedded by CMake and the workflow run number, for example `v0.1.0-build.12`. Re-running the same build refreshes its draft and leaves published releases untouched. For a stable release, set the product version in `CMakeLists.txt`, update the changelog and check the DLL locally in both games before publishing the chosen draft. The bridge has no npm publication step.
+
+## Third-party components
+
+The bridge compiles with [Union API](https://gitlab.com/union-framework/union-api) and [Gothic API](https://gitlab.com/union-framework/gothic-api). The SDK includes Microsoft Detours, zlib, libogg and libvorbis. [Notices.cmake](../cmake/Notices.cmake) reads the license files from the actual build dependencies and combines them with this project's license. The result is embedded as Windows resource `RCDATA 101` in GothicTest.dll and is available as `build/Notices.txt` after configuration.

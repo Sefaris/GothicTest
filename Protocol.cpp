@@ -1,0 +1,113 @@
+#include "Protocol.hpp"
+#include "CommandBuffer.hpp"
+#include <charconv>
+#include <sstream>
+#include <stdexcept>
+
+namespace gothicTest {
+namespace {
+
+int number(const std::string& s, int low, int high) {
+    int value = 0;
+    const auto end = s.data() + s.size();
+    auto result = std::from_chars(s.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || value < low || value > high)
+        throw std::invalid_argument("Number out of range");
+    return value;
+}
+
+void validate(const std::string& name) {
+    if (name.empty() || name.size() > 96 ||
+        name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
+        throw std::invalid_argument("Invalid identifier");
+}
+
+} // namespace
+
+Command parse(const std::string& line) {
+    if (line.size() > maxCommandBytes) throw std::invalid_argument("Command too long");
+    std::istringstream input(line);
+    std::string op, arg, count, extra;
+    input >> op >> arg >> count;
+    if (op == "place" || op == "move") {
+        std::string third;
+        input >> third;
+        if (input >> extra) throw std::invalid_argument("Too many coordinates");
+        const auto coord = [](const std::string& value) { return number(value, -1000000, 1000000); };
+        if (op == "place") return {Action::Place, {}, coord(count), coord(arg), coord(third)};
+        return {Action::Walk, {}, number(third, 30, 1000), coord(arg), coord(count)};
+    }
+    if (input >> extra) throw std::invalid_argument("Too many arguments");
+    if (op == "waituntil")
+        return {Action::WaitUntil, {}, number(arg, 0, 23) * 60 + number(count, 0, 59)};
+    if (op == "goto") {
+        validate(arg);
+        return {Action::Goto, arg, count.empty() ? 60 : number(count, 1, 300)};
+    }
+    if (op == "key") {
+        validate(arg);
+        return {Action::Key, arg, number(count, 1, 300)};
+    }
+    if (op == "give" || op == "walk") {
+        validate(arg);
+        if (op == "give") return {Action::Give, arg, number(count, 1, 10000)};
+        return {Action::Walk, arg, number(count, 30, 1000)};
+    }
+    static const struct { const char* name; Action action; } transfers[] = {
+        {"buy",Action::TradeBuy}, {"sell",Action::TradeSell},
+        {"offer",Action::TradeOffer}, {"request",Action::TradeRequest}
+    };
+    for (const auto& entry : transfers) if (op == entry.name) {
+        validate(arg);
+        return {entry.action, arg, number(count, 1, 10000)};
+    }
+    if (op == "setglobal") {
+        validate(arg);
+        return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
+    }
+    if (!count.empty()) throw std::invalid_argument("Unexpected argument");
+    if (op == "load") return {Action::Load, {}, number(arg, 1, 20)};
+    if (op == "advance") return {Action::Advance, {}, number(arg, 1, 300)};
+    if (op == "journal") {
+        if (!arg.empty()) validate(arg);
+        return {Action::Journal, arg};
+    }
+    static const struct { const char* name; Action action; } named[] = {
+        {"npc",Action::Npc}, {"item",Action::Item}, {"global",Action::Global},
+        {"distance",Action::Distance}, {"talk",Action::Talk},
+        {"choose",Action::Choose}, {"knows",Action::Knows}, {"offers",Action::Offers},
+        {"equip",Action::Equip}, {"simulatekill",Action::SimulateKill}
+    };
+    for (const auto& entry : named) if (op == entry.name) {
+        validate(arg);
+        return {entry.action, arg};
+    }
+    if (!arg.empty()) throw std::invalid_argument("Unexpected argument");
+    if (op == "stock") return {Action::TradeStock};
+    if (op == "accepttrade") return {Action::TradeAccept};
+    if (op == "resettrade") return {Action::TradeReset};
+    if (op == "closetrade") return {Action::TradeClose};
+    if (op == "newgame") return {Action::NewGame};
+    if (op == "shot") return {Action::Shot};
+    if (op == "state") return {Action::State};
+    if (op == "skip") return {Action::Skip};
+    if (op == "quit") return {Action::Quit};
+    if (op == "play") return {Action::Play};
+    throw std::invalid_argument("Unknown command");
+}
+
+std::string quote(const std::string& text) {
+    std::string out = "\"";
+    for (unsigned char c : text) {
+        if (c == '"' || c == '\\') out += '\\';
+        if (c < 32) {
+            constexpr char hex[] = "0123456789abcdef";
+            out += "\\u00";
+            out += hex[c >> 4];
+            out += hex[c & 15];
+        } else out += char(c);
+    }
+    return out + '"';
+}
+
+} // namespace gothicTest

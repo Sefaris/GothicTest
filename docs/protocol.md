@@ -1,0 +1,83 @@
+# GothicTest protocol 1
+
+The bridge runs inside the game. A client starts a fresh process, connects to it through a local Windows named pipe and sends one command at a time. The TypeScript runner implements this protocol.
+
+## Session and transport
+
+1. The client creates `\\.\pipe\GothicTest-<id>` before it starts the game. Use a fresh 32-character lowercase hexadecimal ID as `GOTHIC_TEST_SESSION` in the child environment.
+2. On entering the game menu, the matching Union adapter opens the pipe and sends a framed JSON greeting `{"protocol":1}`. With no valid session ID, the game follows its normal menu path.
+3. Send an ASCII command terminated by LF. The payload before LF can contain at most 128 bytes. Commands are lowercase and positional. Script identifiers are 1–96 characters from `A–Z`, `0–9` and `_`. Integers are decimal.
+4. Read two little-endian unsigned 32-bit lengths, then exactly that many JSON bytes and pixel bytes, in that order. Decode JSON as UTF-8. Both header and body can arrive in fragments. Wait for the complete reply before sending another command.
+5. The first world command must be `newgame` or `load SLOT`. Use `quit` for normal termination. A visible, loaded game also accepts `play`, which releases the session to the player. Both return `true`.
+
+Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect the session. Do not retry a partially executed scenario blindly. In particular, inventory transfers and world mutations may have already happened.
+
+## Process settings
+
+| Variable | Effect |
+| --- | --- |
+| `GOTHIC_TEST_SESSION` | Selects the named pipe. Pass it only to the child process. |
+| `GOTHIC_TEST_HEADED=1` | Enables visible pacing, message pumping and manual handoff. |
+| `GOTHIC_TEST_HEADLESS=1` | Tells the game to skip movie playback. The desktop helper supplies the isolated desktop and sound flags. |
+| `GOTHIC_TEST_CAPTURE=0` | Disables screenshot capture. |
+| `GOTHIC_TEST_SPEED` | Visible playback multiplier from 1 to 8. Defaults to 5. |
+| `GOTHIC_TEST_LANGUAGE` | Decodes game text with Windows code pages 1250 for pl, 1251 for ru and 1252 for en or de. Other values use the Windows ANSI code page. |
+
+## Commands
+
+World actions return a state snapshot unless another reply is specified. Queries return the value shown below.
+
+| Command | Result or behavior |
+| --- | --- |
+| `newgame` | Read the initial world from the active profile and start a fresh session. |
+| `load SLOT` | Load an existing save in slot 1–20. Both load operations reset the frame counter. |
+| `state` | Read the latest state without rendering another frame. |
+| `advance N` | Render 1–300 frames. |
+| `key KEY N` | Hold the key for 1–300 frames, then render the release. Bindings are profile dependent. |
+| `goto WP [N]` | Teleport to a waypoint. Settle for 1–300 frames, default 60. |
+| `place X Y Z` | Place the hero at integer world coordinates and refresh nearby NPCs. |
+| `walk WP R`, `move X Z R` | Walk toward a point on the horizontal plane. Radius 30–1000. Coordinates range from −1000000 to 1000000. |
+| `distance WP` | Number. Horizontal distance in world units. |
+| `waituntil H M` | Set the in-game time. Earlier times advance to the next day. |
+| `npc ID` | Array of matching character snapshots. Check the active flag before using a position. |
+| `item ID`, `give ID N` | Read the hero's item count or grant 1–10000 units directly. |
+| `equip ID` | Equip an owned melee weapon or armor if the hero meets the requirements. |
+| `simulatekill ID` | Simulate a lethal hit on a nearby living monster of this instance. Experience comes from game scripts. |
+| `global ID`, `setglobal ID VALUE` | Read or force a signed 32-bit script integer. Writes are limited to mutable scalar globals and return the resulting value. |
+| `journal [TOPIC]` | Array of journal topics. Pass a string symbol to filter by the localized heading. |
+| `talk NPC`, `choose INFO` | Start a conversation or select an active dialogue option. Advance until a choice, merchant window or dialogue end. |
+| `offers INFO`, `knows INFO` | Boolean. Check the current choice menu or whether information has been told. |
+| `skip` | Advance spoken dialogue for one accelerated interval. |
+| `shot` | JSON width and height followed by tightly packed four-byte BGRA pixels. The client encodes the PNG. |
+
+### Merchant windows
+
+Use `choose` with the merchant's trade option. The `trade` state field changes from null to `gold` or `barter`. The bridge uses the engine's transfer handlers. A command returning successfully means the attempt completed. Check the actual balances and inventories to determine whether the merchant agreed.
+
+| Command | Edition | Effect |
+| --- | --- | --- |
+| `stock` | Both | Merchant stock with item instance, amount and base value. Classic also returns the two trays and their valuations. |
+| `buy ITEM N`, `sell ITEM N` | Gothic II | Immediate gold trade. |
+| `request ITEM N`, `offer ITEM N` | Gothic I | Move goods from one available stack into the requested or offered tray. |
+| `accepttrade`, `resettrade` | Gothic I | Attempt settlement or return both trays to their owners. |
+| `closetrade` | Both | Discard pending proposals and leave the merchant window. |
+
+Use 1–10000 units per transfer. In Classic, the native transfer argument is a bulk-key flag. The bridge sends individual transfers to preserve the requested quantity.
+
+## Example exchange
+
+The lines below omit frame lengths. The arrows indicate sender direction. State replies are abbreviated.
+
+```text
+bridge → {"protocol":1}
+client → newgame
+bridge → {"frame":3,"world":"WORLD",…}
+client → advance 20
+bridge → {"frame":23,"world":"WORLD",…}
+client → quit
+bridge → true
+```
+
+The snapshot contains world time, the hero, focus, HUD text, dialogue and merchant state, collision flags and capture readiness. Character coordinates use X and Z as the horizontal plane and Y as height. `oneHanded` is a talent rank in Classic and the hit chance in Night of the Raven.
+
+The public TypeScript API provides typed locators for these fields. For raw integrations consult [Protocol.cpp](../Protocol.cpp), [Channel.cpp](../Channel.cpp), [Inspect.cpp](../Inspect.cpp) and [Trade.cpp](../Trade.cpp).
