@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 — 2026-12-21
+
+- Document installation, updates and version checks through the runner CLI and Studio.
+- Publish a tested DLL when a matching version tag accompanies the push to `master`. Untagged builds still produce drafts.
+- The DLL keeps the same engine behavior and protocol 1 as 0.1.0. For silent headless runs, update `@sefaris/gothic-e2e-tests` to 0.1.2 or later. That fix is in the desktop helper and also works with the previous DLL.
+
+## 0.1.0-build.2 — 2026-12-20
 
 - Distribute GothicTest.dll directly as a GitHub Release asset. The file includes version information and third-party notices.
 - Add a pinned SDK setup, portable protocol tests, Windows CI and a draft GitHub release for each successful push to `master`.

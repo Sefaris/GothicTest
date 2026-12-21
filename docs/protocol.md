@@ -18,7 +18,7 @@ Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect
 | --- | --- |
 | `GOTHIC_TEST_SESSION` | Selects the named pipe. Pass it only to the child process. |
 | `GOTHIC_TEST_HEADED=1` | Enables visible pacing, message pumping and manual handoff. |
-| `GOTHIC_TEST_HEADLESS=1` | Tells the game to skip movie playback. The desktop helper supplies the isolated desktop and sound flags. |
+| `GOTHIC_TEST_HEADLESS=1` | Tells the bridge to skip movie playback. The desktop helper in runner 0.1.2 and later launches the game on an isolated desktop with `-zNoSound -zNoMusic` to disable audio at startup. |
 | `GOTHIC_TEST_CAPTURE=0` | Disables screenshot capture. |
 | `GOTHIC_TEST_SPEED` | Visible playback multiplier from 1 to 8. Defaults to 5. |
 | `GOTHIC_TEST_LANGUAGE` | Decodes game text with Windows code pages 1250 for pl, 1251 for ru and 1252 for en or de. Other values use the Windows ANSI code page. |

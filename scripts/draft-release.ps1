@@ -11,10 +11,16 @@ if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or $env:GITHUB_RUN_NUMBER -notm
 $file = Get-Item -LiteralPath $Path
 $version = $file.VersionInfo.ProductVersion
 & "$PSScriptRoot/check-dll.ps1" -Path $file.FullName
-$tag = "v$version-build.$env:GITHUB_RUN_NUMBER"
+$stableTag = "v$version"
+$matchingTag = git tag --points-at $env:GITHUB_SHA --list $stableTag
+if ($LASTEXITCODE) { throw 'Failed to check release tags' }
+$publish = $env:GITHUB_REF -ceq 'refs/heads/master' -and $matchingTag -ceq $stableTag
+$tag = if ($publish) { $stableTag } else { "$stableTag-build.$env:GITHUB_RUN_NUMBER" }
 $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
 $notes = @"
 Copy GothicTest.dll into System/Autorun in a Gothic I Classic or Gothic II Night of the Raven installation with Union.
+
+[Changelog](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/CHANGELOG.md)
 
 Commit $env:GITHUB_SHA
 
@@ -32,3 +38,8 @@ if ($LASTEXITCODE -eq 0) {
     gh release create $tag $file.FullName --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "GothicTest $tag" --notes $notes
 }
 if ($LASTEXITCODE) { throw "Failed to write draft $tag" }
+
+if ($publish) {
+    gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+    if ($LASTEXITCODE) { throw "Failed to publish $tag" }
+}

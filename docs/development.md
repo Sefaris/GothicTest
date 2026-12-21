@@ -59,7 +59,16 @@ Use separate Union installations and the same DLL in both. Record the DLL hash, 
 
 Each push to `master` starts [Release GothicTest](../.github/workflows/release.yml). It calls CI once and drafts a GitHub release for that exact commit after both jobs pass. The draft includes **GothicTest.dll** as its only uploaded asset. The notes contain its SHA-256 checksum and commit. Download the DLL directly from the published release.
 
-The draft tag combines the product version embedded by CMake and the workflow run number, for example `v0.1.0-build.12`. Re-running the same build refreshes its draft and leaves published releases untouched. For a stable release, set the product version in `CMakeLists.txt`, update the changelog and check the DLL locally in both games before publishing the chosen draft. The bridge has no npm publication step.
+An ordinary push creates a draft with a build suffix such as `v0.1.0-build.12`. Re-running the same build refreshes its draft and leaves published releases untouched.
+
+For a stable release, update the product version in `CMakeLists.txt` and the changelog, check the DLL locally in both games and commit the changes. Push the matching version tag and `master` together. For example, for version 0.1.1 run these commands from the tested `master` commit.
+
+```sh
+git tag v0.1.1
+git push --atomic origin master refs/tags/v0.1.1
+```
+
+After CI passes, the workflow publishes the draft as the latest release only when the exact tag for the DLL version points to the built commit. Pushing a tag alone does not start the release workflow. The bridge has no npm publication step.
 
 ## Third-party components
 

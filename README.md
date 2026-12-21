@@ -6,10 +6,18 @@ A Union plugin for driving Gothic from automated end-to-end tests. **One Windows
 
 ## Install the bridge
 
-1. Open this repository's **GitHub Releases**. Download the **GothicTest.dll** asset from the release you want.
-2. Close the game. Use a dedicated test installation with Union and complete any first-run dialogs in a normal window.
-3. Move any previous bridge DLL outside `System/Autorun`. Make sure only one version of the plugin is installed.
-4. Copy the downloaded file to `<game>/System/Autorun/GothicTest.dll`. Repeat for a second installation if you test both games.
+Use a dedicated test installation with Union. Complete any first-run dialogs in a normal window and close the game before installing or updating the DLL.
+
+With [Gothic E2E Tests](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests) 0.1.1 or later, install the bridge from **Settings** in Studio or run the following commands in your test project. Replace the example path with the folder containing `System` and `Data`.
+
+```powershell
+npx gothic-test install-bridge --game "D:\Games\Gothic-Test"
+npx gothic-test install-bridge --game "D:\Games\Gothic-Test" --check
+```
+
+The installer verifies the latest public DLL and backs up a different installed version in `System/GothicTest-backups/`. Use `--check` to compare files without installing anything. Omit `--game` to use the project's configured installation.
+
+For manual installation, [download GothicTest.dll](https://github.com/Sefaris/GothicTest/releases/latest/download/GothicTest.dll) or choose a [specific release](https://github.com/Sefaris/GothicTest/releases). Move any previous bridge DLL outside `System/Autorun`, then copy the new DLL there. Keep only one version per game installation.
 
 ```text
 Gothic/
