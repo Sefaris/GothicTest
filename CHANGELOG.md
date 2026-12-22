@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Read `[SETTINGS]` → `World` for Gothic II new games, matching the game's case-sensitive menu lookup. A profile containing only lowercase `world` now fails before loading. Gothic I and saved games keep their existing behavior.
+
 ## 0.1.1 — 2026-12-21
 
 - Document installation, updates and version checks through the runner CLI and Studio.

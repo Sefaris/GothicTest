@@ -63,6 +63,8 @@ Run it with `npm run tests:run -- --headless --screenshots manual`. The bridge w
 
 ## Troubleshooting
 
+For Gothic II, `game.newGame()` requires `World` with a capital W in the profile's `[SETTINGS]` section. Use the same profile as the game's main menu. A lowercase `world` can leave the menu loading the default world while older bridges load the mod. Update the test DLL and restore the original profile if you used that workaround.
+
 | Symptom | Check |
 | --- | --- |
 | Studio cannot find the plugin | Select the directory containing `System` and `Data`. Verify the DLL filename and the Union installation in that copy. |

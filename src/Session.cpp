@@ -134,8 +134,14 @@ void Session::load(int slot) {
     manager_.PreMenu();
     if (fresh) {
         if (!zgameoptions) throw std::runtime_error("No game profile loaded");
-        auto world = zgameoptions->ReadString("SETTINGS", "world", "");
-        if (!world.Length()) throw std::runtime_error("Missing world in profile SETTINGS");
+#ifdef GOTHICTEST_G1
+        constexpr auto worldKey = "world";
+#else
+        // Match Gothic II's NEW_GAME menu. A lowercase key can load a different world in tests.
+        constexpr auto worldKey = "World";
+#endif
+        auto world = zgameoptions->ReadString("SETTINGS", worldKey, "");
+        if (!world.Length()) throw std::runtime_error(std::string("Missing [SETTINGS] ") + worldKey + " in game profile");
         manager_.GameSessionReset();
         manager_.gameSession->LoadGame(-2, world);
     } else {
