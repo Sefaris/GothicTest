@@ -198,12 +198,21 @@ Reply Session::run(const Command& command) {
     case Action::Give: giveItem(command.name, command.number); break;
     case Action::WaitUntil:
     case Action::Equip:
+    case Action::Take:
+    case Action::Loot:
+    case Action::UseItem:
+    case Action::UseMob:
+    case Action::SimulateHit:
     case Action::SimulateKill: {
         if (inDialogue() || player->inventory2.IsOpen() || player->IsDead())
             throw std::runtime_error("Expected a living hero outside dialogue and inventory");
         if (command.action == Action::WaitUntil) waitUntil(command.number);
         else if (command.action == Action::Equip) equipItem(command.name);
-        else simulateKill(command.name);
+        else if (command.action == Action::Take) takeItem(command.name);
+        else if (command.action == Action::Loot) lootItem(command.name);
+        else if (command.action == Action::UseItem) useItem(command.name);
+        else if (command.action == Action::UseMob) useMob(command.name);
+        else simulateHit(command.name, command.action == Action::SimulateKill);
         advance(command.action == Action::WaitUntil ? 20 : 5);
         break;
     }

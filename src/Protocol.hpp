@@ -9,7 +9,7 @@ enum class Action {
     Load, NewGame, Advance, Key, State, Npc, Item, Global, Shot, Quit,
     Goto, Place, Walk, Distance, Give, Talk, Choose, Knows, Offers, Skip, Journal,
     TradeStock, TradeBuy, TradeSell, TradeOffer, TradeRequest, TradeAccept, TradeReset, TradeClose,
-    Play, SetGlobal, WaitUntil, Equip, SimulateKill
+    Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob
 };
 
 struct Command {

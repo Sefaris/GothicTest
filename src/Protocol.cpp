@@ -76,7 +76,9 @@ Command parse(const std::string& line) {
         {"npc",Action::Npc}, {"item",Action::Item}, {"global",Action::Global},
         {"distance",Action::Distance}, {"talk",Action::Talk},
         {"choose",Action::Choose}, {"knows",Action::Knows}, {"offers",Action::Offers},
-        {"equip",Action::Equip}, {"simulatekill",Action::SimulateKill}
+        {"equip",Action::Equip}, {"simulatekill",Action::SimulateKill},
+        {"simulatehit",Action::SimulateHit}, {"take",Action::Take}, {"loot",Action::Loot},
+        {"useitem",Action::UseItem}, {"usemob",Action::UseMob}
     };
     for (const auto& entry : named) if (op == entry.name) {
         validate(arg);

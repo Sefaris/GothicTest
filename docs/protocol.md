@@ -43,6 +43,11 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `item ID`, `give ID N` | Read the hero's item count or grant 1–10000 units directly. |
 | `equip ID` | Equip an owned melee weapon or armor if the hero meets the requirements. |
 | `simulatekill ID` | Simulate a lethal hit on a nearby living monster of this instance. Experience comes from game scripts. |
+| `simulatehit ID` | Apply an edge hit to the closest living NPC of this instance within 20 m. Immortal targets are rejected. Check death or unconsciousness separately. |
+| `take ID` | Pick up the closest loose item of this instance within 3.5 m. |
+| `loot ID` | Transfer one matching item from the closest dead or unconscious NPC carrying it within 6 m. |
+| `useitem ID` | Start using an owned item. Advance until its effect is observable. |
+| `usemob SCHEME` | Start a nearby interaction after the engine checks its requirements. |
 | `global ID`, `setglobal ID VALUE` | Read or force a signed 32-bit script integer. Writes are limited to mutable scalar globals and return the resulting value. |
 | `journal [TOPIC]` | Array of journal topics. Pass a string symbol to filter by the localized heading. |
 | `talk NPC`, `choose INFO` | Start a conversation or select an active dialogue option. Advance until a choice, merchant window or dialogue end. |

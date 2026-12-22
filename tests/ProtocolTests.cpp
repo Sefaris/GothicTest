@@ -40,6 +40,9 @@ int main() {
         parse("waituntil 23 59").number != 1439 || parse("waituntil 0 0").number != 0 ||
         parse("goto WP").number != 60 || parse("goto WP 3").number != 3 ||
         parse("equip SWORD").action != Action::Equip || parse("simulatekill WOLF").action != Action::SimulateKill ||
+        parse("simulatehit RIVAL").action != Action::SimulateHit || parse("take HERB").action != Action::Take ||
+        parse("loot HEART").action != Action::Loot || parse("useitem NOTE").action != Action::UseItem ||
+        parse("usemob LAB").action != Action::UseMob ||
         parse("play").action != Action::Play || parse("setglobal FOO -2147483648").number != INT32_MIN ||
         parse("journal").action != Action::Journal || parse("journal TOPIC_CITY").name != "TOPIC_CITY" ||
         parse("knows DIA_B").action != Action::Knows || parse("goto WP").action != Action::Goto ||
@@ -52,7 +55,7 @@ int main() {
                        "offers", "offers DIA_A extra", "journal A.B", "journal A B",
                        "play 1", "setglobal FOO", "setglobal A.B 1", "setglobal X 2147483648", "setglobal X 0 1",
                        "equip", "equip SWORD 1", "waituntil 24 0", "waituntil 1", "waituntil 0 60", "simulatekill A.B",
-                       "goto WP 0", "goto WP 301",
+                       "goto WP 0", "goto WP 301", "simulatehit", "take HERB 3", "loot A.B", "useitem", "usemob X Y",
                        "place 1 2", "place 1 2 3 4", "move 0 0 -1", "place 0 NaN 0"}) {
         try { parse(input); return 2; } catch (const std::invalid_argument&) {}
     }

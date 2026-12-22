@@ -82,7 +82,68 @@ void waitUntil(int minutes) {
     if (current != minutes) ogame->SetTime(day + (minutes < current), minutes / 60, minutes % 60);
 }
 
-void simulateKill(const std::string& name) {
+void takeItem(const std::string& name) {
+    const int id = itemIndex(name);
+    auto world = ogame->GetGameWorld();
+    oCItem* target = nullptr;
+    float nearest = 350.f;
+    for (auto node = world->voblist_items->next; node; node = node->next) {
+        auto item = node->data;
+        if (!item || item->GetHomeWorld() != world || item->GetInstance() != id) continue;
+        const float distance = player->GetDistanceToVob(*item);
+        if (distance < nearest) {
+            nearest = distance;
+            target = item;
+        }
+    }
+    if (!target) throw std::runtime_error("No loose item nearby: " + name);
+    player->SetHeadingYWorld(target);
+    player->DoTakeVob(target);
+}
+
+void lootItem(const std::string& name) {
+    const int id = itemIndex(name);
+    auto world = ogame->GetGameWorld();
+    oCNpc* source = nullptr;
+    float nearest = 600.f;
+    for (auto node = world->voblist_npcs->next; node; node = node->next) {
+        auto npc = node->data;
+        if (!npc || npc == player || npc->GetHomeWorld() != world ||
+            (!npc->IsDead() && !npc->IsUnconscious())) continue;
+        const float distance = npc->GetDistanceToVob(*player);
+        if (distance < nearest && npc->inventory2.IsIn(id, 1)) {
+            nearest = distance;
+            source = npc;
+        }
+    }
+    if (!source) throw std::runtime_error("No fallen NPC with item nearby: " + name);
+    auto item = source->RemoveFromInv(id, 1);
+    if (!item) throw std::runtime_error("Could not remove loot: " + name);
+    // Match the engine's inventory transfer. PutInInv takes the removed
+    // item and may merge it into an existing stack.
+    player->PutInInv(item);
+}
+
+void useItem(const std::string& name) {
+    auto item = player->inventory2.IsIn(itemIndex(name), 1);
+    if (!item || !player->CanUse(item)) throw std::runtime_error("No usable item: " + name);
+    // Use the same messages as the inventory action key. UseItem alone
+    // leaves most documents unread and never starts their animation.
+    auto message = item->GetSchemeName().IsEmpty()
+        ? new oCMsgManipulate(oCMsgManipulate::EV_EQUIPITEM, item)
+        : new oCMsgManipulate(oCMsgManipulate::EV_USEITEMTOSTATE, item, player->interactItemCurrentState + 1);
+    player->GetEM()->OnMessage(message, item);
+}
+
+void useMob(const std::string& scheme) {
+    auto mob = player->FindMobInter(zSTRING(scheme.c_str()));
+    if (!mob || player->GetDistanceToVob(*mob) > 400.f || !mob->CanInteractWith(player))
+        throw std::runtime_error("No usable object nearby: " + scheme);
+    player->SetHeadingYWorld(mob);
+    mob->StartInteraction(player);
+}
+
+void simulateHit(const std::string& name, bool monsterOnly) {
     const int id = parser->GetIndex(zSTRING(name.c_str()));
     if (id < 0) throw std::invalid_argument("Unknown monster: " + name);
     oCNpc* target = nullptr;
@@ -90,17 +151,18 @@ void simulateKill(const std::string& name) {
     for (auto node = ogame->GetGameWorld()->voblist_npcs->next; node; node = node->next) {
         auto npc = node->data;
         if (!npc || npc == player || npc->GetInstance() != id || npc->GetHomeWorld() != ogame->GetWorld()
-            || npc->IsDead() || !npc->IsMonster() || npc->IsHuman()) continue;
+            || npc->IsDead() || (monsterOnly && (!npc->IsMonster() || npc->IsHuman()))) continue;
         const float distance = npc->GetDistanceToVob(*player);
         if (distance < nearest) {
             nearest = distance;
             target = npc;
         }
     }
-    if (!target) throw std::runtime_error("No living monster nearby: " + name);
+    if (!target) throw std::runtime_error((monsterOnly ? "No living monster nearby: " : "No living NPC nearby: ") + name);
+    if (target->HasFlag(NPC_FLAG_IMMORTAL)) throw std::runtime_error("Target is immortal: " + name);
     // Let the engine and ZS_Dead handle death, experience and quest reactions.
     target->OnDamage(player, player, 10000.f, oEDamageType_Edge, target->GetPositionWorld());
-    if (!target->IsDead()) throw std::runtime_error("Monster survived simulated hit: " + name);
+    if (monsterOnly && !target->IsDead()) throw std::runtime_error("Monster survived simulated hit: " + name);
 }
 
 } // namespace gothicTest::GT_VARIANT
