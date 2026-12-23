@@ -4,6 +4,7 @@
 
 - Load saves of mods built with LeGo. Their scripts read the slot from the load menu, looked for a quicksave instead and stopped the hidden game on an error message.
 - Wait up to 60 seconds for the world after loading instead of 3000 frames. Gothic II needs 2.5 seconds, so a computer that renders more than 1200 frames per second always failed with "World entry timed out".
+- Fix black screenshots and videos of renderers that do not use Direct3D 11, for example DirectDraw or Vulkan. The bridge asked the engine for ARGB instead of the BGRA pixels that the protocol promises.
 
 ## [0.1.1-build.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.6) — 2026-12-23
 

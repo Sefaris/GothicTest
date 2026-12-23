@@ -17,7 +17,7 @@ Frame capture() {
     const int width = info.sizeX, height = info.sizeY;
     if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 16777216)
         throw std::runtime_error("Invalid screenshot dimensions");
-    image->ConvertToNewFormat(zRND_TEX_FORMAT_ARGB_8888);
+    image->ConvertToNewFormat(zRND_TEX_FORMAT_BGRA_8888);
     Frame result{static_cast<unsigned>(width), static_cast<unsigned>(height), {}};
     result.pixels.resize(width * height * 4);
     if (!image->CopyTextureDataTo(0, result.pixels.data(), width * 4))
