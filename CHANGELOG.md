@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Load saves of mods built with LeGo. Their scripts read the slot from the load menu, looked for a quicksave instead and stopped the hidden game on an error message.
+- Wait up to 60 seconds for the world after loading instead of 3000 frames. Gothic II needs 2.5 seconds, so a computer that renders more than 1200 frames per second always failed with "World entry timed out".
+
 ## [0.1.1-build.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.6) — 2026-12-23
 
 - Support `startvideo STEM FPS audio` for stereo AAC from the game process tree. Windowed recordings with audio use real-time pacing at 60 or 40 fps.

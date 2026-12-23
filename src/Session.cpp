@@ -153,6 +153,8 @@ void Session::load(int slot) {
         manager_.GameSessionReset();
         manager_.gameSession->LoadGame(-2, world);
     } else {
+        // LeGo scripts find their part of the save through the slot selected in the load menu.
+        if (manager_.menu_load_savegame) manager_.menu_load_savegame->m_selSlot = slot;
         manager_.Read_Savegame(slot);
     }
     if (!player || !ogame || !ogame->GetGameWorld()) throw std::runtime_error("Load failed");
@@ -170,9 +172,11 @@ void Session::load(int slot) {
     // Let views that pause the game while preparing their data finish and
     // redraw before exposing the first screenshot to the runner.
     int readyFrames = 0;
+    // Gothic II waits 2.5 seconds here. A fast computer renders thousands of frames meanwhile.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     do {
         advance(1);
-        if (frame_ > 3000) throw std::runtime_error("World entry timed out");
+        if (std::chrono::steady_clock::now() > deadline) throw std::runtime_error("World entry timed out");
         bool loading = ogame->inLoadSaveGame || ogame->IsOnPause();
 #ifndef GOTHICTEST_G1
         loading |= ogame->m_bWorldEntered != 0;
