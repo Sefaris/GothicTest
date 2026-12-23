@@ -106,6 +106,7 @@ void Session::advance(int count) {
     std::optional<FixedStep> time;
     auto deadline = std::chrono::steady_clock::now();
     const bool recording = loaded_ && video_;
+    const bool audio = recording && video_->hasAudio();
     const int fps = recording ? video_->clock.fps : 40;
     const int renders = recording ? video_->clock.renders(count) : count;
     if (loaded_ && ogame)
@@ -117,10 +118,12 @@ void Session::advance(int count) {
         if (loaded_ && ogame->IsOnPause()) ogame->Unpause();
         if (skippingSpeech()) alignDialogueTurn();
         FrameCapture frame(recording || (capture_ && i == renders - 1));
+        if (audio) video_->beginFrame();
         ogame->Render();
         ogame->RenderBlit();
         if (recording) video_->write(capture());
-        if (live) {
+        // Audio capture paces the renderer from the game's real-time mix.
+        if (live && !audio) {
             deadline += frameInterval(timeMultiplier_, fps);
             std::this_thread::sleep_until(deadline);
         }
@@ -185,8 +188,9 @@ void Session::load(int slot) {
 Reply Session::run(const Command& command) {
     if (command.action == Action::StartVideo) {
         if (video_) throw std::runtime_error("Video recording already active");
+        if (command.audio && !visible_) throw std::runtime_error("Game audio requires --headed");
         if (!capture_) initDxCapture();
-        video_ = std::make_unique<VideoRecorder>(command.name, command.number);
+        video_ = std::make_unique<VideoRecorder>(command.name, command.number, command.audio);
         return {"true"};
     }
     if (command.action == Action::StopVideo) {

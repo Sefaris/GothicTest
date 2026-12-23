@@ -18,6 +18,7 @@ struct Command {
     std::string name;
     int number = 0;
     int x = 0, z = 0;
+    bool audio = false;
 };
 
 struct Reply {

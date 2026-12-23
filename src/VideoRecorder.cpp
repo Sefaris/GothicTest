@@ -1,6 +1,8 @@
 #include "VideoRecorder.hpp"
 #define NOMINMAX
 #include <windows.h>
+#include "GameAudio.hpp"
+#include "MediaError.hpp"
 #include <delayimp.h>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -17,10 +19,6 @@ using Microsoft::WRL::ComPtr;
 struct VideoSize {
     unsigned width, height;
 };
-
-void check(HRESULT hr, const char* operation) {
-    if (FAILED(hr)) throw std::runtime_error(std::string(operation) + " (HRESULT " + std::to_string(hr) + ")");
-}
 
 struct Apartment {
     HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -64,6 +62,38 @@ ComPtr<IMFMediaType> videoType(const GUID& format, VideoSize size, int fps) {
     check(MFSetAttributeRatio(type.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1), "Invalid pixel ratio");
     return type;
 }
+
+ComPtr<IMFMediaType> audioType(bool encoded) {
+    ComPtr<IMFMediaType> type;
+    check(MFCreateMediaType(&type), "Cannot create audio format");
+    check(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio), "Invalid audio type");
+    check(type->SetGUID(MF_MT_SUBTYPE, encoded ? MFAudioFormat_AAC : MFAudioFormat_PCM), "Invalid audio subtype");
+    check(type->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2), "Invalid channel count");
+    check(type->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16), "Invalid audio sample size");
+    check(type->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, AudioBuffer::rate), "Invalid audio rate");
+    const auto bytesPerSecond = encoded ? 24000u : AudioBuffer::rate * AudioBuffer::bytesPerFrame;
+    check(type->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bytesPerSecond), "Invalid audio bitrate");
+    if (!encoded)
+        check(type->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, AudioBuffer::bytesPerFrame), "Invalid PCM block size");
+    return type;
+}
+
+void writeSample(IMFSinkWriter& sink, DWORD stream, const void* data, DWORD bytes,
+                 LONGLONG timestamp, LONGLONG duration) {
+    ComPtr<IMFMediaBuffer> buffer;
+    check(MFCreateMemoryBuffer(bytes, &buffer), "Cannot allocate media buffer");
+    BYTE* dest = nullptr;
+    check(buffer->Lock(&dest, nullptr, nullptr), "Cannot lock media buffer");
+    std::memcpy(dest, data, bytes);
+    check(buffer->Unlock(), "Cannot unlock media buffer");
+    check(buffer->SetCurrentLength(bytes), "Cannot set media buffer length");
+    ComPtr<IMFSample> sample;
+    check(MFCreateSample(&sample), "Cannot allocate media sample");
+    check(sample->AddBuffer(buffer.Get()), "Cannot attach media data");
+    check(sample->SetSampleTime(timestamp), "Invalid sample timestamp");
+    check(sample->SetSampleDuration(duration), "Invalid sample duration");
+    check(sink.WriteSample(stream, sample.Get()), "Cannot encode MP4 sample");
+}
 } // namespace
 
 struct VideoRecorder::Writer {
@@ -73,6 +103,8 @@ struct VideoRecorder::Writer {
     VideoSize size{};
     ComPtr<IMFSinkWriter> sink;
     DWORD stream = 0;
+    DWORD audioStream = 0;
+    std::unique_ptr<GameAudio> audio;
     LONGLONG frames = 0;
     bool created = false;
     bool complete = false;
@@ -93,17 +125,29 @@ struct VideoRecorder::Writer {
         const auto bitrate = std::clamp(size.width * size.height * fps / 6, 3000000u, 60000000u);
         check(output->SetUINT32(MF_MT_AVG_BITRATE, bitrate), "Invalid H.264 bitrate");
         check(sink->AddStream(output.Get(), &stream), "Cannot add H.264 stream");
+        if (audio) {
+            check(sink->AddStream(audioType(true).Get(), &audioStream), "Cannot add AAC stream");
+            check(sink->SetInputMediaType(audioStream, audioType(false).Get(), nullptr), "Windows AAC encoder unavailable");
+        }
         auto input = videoType(MFVideoFormat_RGB32, size, fps);
         check(input->SetUINT32(MF_MT_DEFAULT_STRIDE, size.width * 4), "Invalid video row size");
         check(sink->SetInputMediaType(stream, input.Get(), nullptr), "Windows H.264 encoder unavailable for this resolution");
-        check(sink->BeginWriting(), "Cannot start H.264 encoder");
+        check(sink->BeginWriting(), "Cannot start MP4 encoding");
     }
 };
 
-VideoRecorder::VideoRecorder(const std::string& stem, int fps)
-    : clock{fps}, writer_(std::make_unique<Writer>(stem)) {}
+VideoRecorder::VideoRecorder(const std::string& stem, int fps, bool audio)
+    : clock{fps}, writer_(std::make_unique<Writer>(stem)) {
+    if (audio) writer_->audio = std::make_unique<GameAudio>();
+}
 
 VideoRecorder::~VideoRecorder() = default;
+
+bool VideoRecorder::hasAudio() const noexcept { return writer_->audio != nullptr; }
+
+void VideoRecorder::beginFrame() {
+    if (writer_->audio) writer_->audio->beginFrame();
+}
 
 void VideoRecorder::write(const Frame& frame) {
     auto& w = *writer_;
@@ -119,23 +163,15 @@ void VideoRecorder::write(const Frame& frame) {
 
     const DWORD bytes = size.width * size.height * 4;
     if (frame.pixels.size() != bytes) throw std::runtime_error("Invalid video frame size");
-    ComPtr<IMFMediaBuffer> buffer;
-    check(MFCreateMemoryBuffer(bytes, &buffer), "Cannot allocate video frame");
-    BYTE* dest = nullptr;
-    check(buffer->Lock(&dest, nullptr, nullptr), "Cannot lock video frame");
-    std::memcpy(dest, frame.pixels.data(), bytes);
-    check(buffer->Unlock(), "Cannot unlock video frame");
-    check(buffer->SetCurrentLength(bytes), "Cannot set video frame length");
-
-    ComPtr<IMFSample> sample;
-    check(MFCreateSample(&sample), "Cannot allocate video sample");
-    check(sample->AddBuffer(buffer.Get()), "Cannot attach video pixels");
     // Absolute timestamps in 100 ns units prevent drift in long 60 fps clips.
     const auto timestamp = w.frames * 10000000 / clock.fps;
     const auto next = (w.frames + 1) * 10000000 / clock.fps;
-    check(sample->SetSampleTime(timestamp), "Invalid video timestamp");
-    check(sample->SetSampleDuration(next - timestamp), "Invalid video frame duration");
-    check(w.sink->WriteSample(w.stream, sample.Get()), "Cannot encode video frame");
+    if (w.audio) {
+        const auto count = AudioBuffer::perRender(clock.fps);
+        writeSample(*w.sink.Get(), w.audioStream, w.audio->read(count),
+                    count * AudioBuffer::bytesPerFrame, timestamp, next - timestamp);
+    }
+    writeSample(*w.sink.Get(), w.stream, frame.pixels.data(), bytes, timestamp, next - timestamp);
     ++w.frames;
 }
 
@@ -145,7 +181,8 @@ std::string VideoRecorder::finish() {
     check(w.sink->Finalize(), "Cannot finalize MP4");
     w.complete = true;
     return "{\"frames\":" + std::to_string(w.frames) + ",\"width\":" + std::to_string(w.size.width) +
-        ",\"height\":" + std::to_string(w.size.height) + ",\"fps\":" + std::to_string(clock.fps) + "}";
+        ",\"height\":" + std::to_string(w.size.height) + ",\"fps\":" + std::to_string(clock.fps) +
+        (w.audio ? ",\"audio\":true}" : "}");
 }
 
 } // namespace gothicTest

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support `startvideo STEM FPS audio` for stereo AAC from the game process tree. Windowed recordings with audio use real-time pacing at 60 or 40 fps.
+
 - Add optional `startvideo` and `stopvideo` commands to protocol 1 for full-frame H.264 recording at 60 or 40 fps in both games. Existing clients can continue using screenshots alone.
 
 - Read `[SETTINGS]` → `World` for Gothic II new games, matching the game's case-sensitive menu lookup. A profile containing only lowercase `world` now fails before loading. Gothic I and saved games keep their existing behavior.

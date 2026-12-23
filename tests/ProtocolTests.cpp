@@ -3,6 +3,7 @@
 #include "Playback.hpp"
 #include "Protocol.hpp"
 #include "VideoRecorder.hpp"
+#include "AudioBuffer.hpp"
 
 #include <stdexcept>
 #include <string>
@@ -10,11 +11,25 @@
 using namespace gothicTest;
 
 int main() {
+    static_assert(AudioBuffer::perRender(40) * 40 == AudioBuffer::rate);
+    static_assert(AudioBuffer::perRender(60) * 60 == AudioBuffer::rate);
+    AudioBuffer audio;
+    const AudioBuffer::StereoFrame packet[] = {101, 202, 303};
+    audio.append(packet, 3);
+    if (audio.ready(4)) return 12;
+    audio.append(nullptr, 2);
+    if (!audio.ready(4) || audio.data()[2] != 303 || audio.data()[3] != 0) return 13;
+    audio.consume(4);
+    audio.append(packet, 3);
+    if (audio.data()[0] != 0 || audio.data()[1] != 101 || audio.data()[3] != 303) return 14;
+    audio.clear();
+    if (audio.ready(1)) return 15;
     VideoClock smooth{60}, normal{40};
     if (smooth.renders(1) != 1 || smooth.renders(1) != 2 || smooth.renders(38) != 57 ||
         normal.renders(1) != 1 || normal.renders(300) != 300) return 10;
     const auto video = parse("startvideo 1-002-City 60");
-    if (video.action != Action::StartVideo || video.name != "1-002-City" || video.number != 60 ||
+    if (video.action != Action::StartVideo || video.name != "1-002-City" || video.number != 60 || video.audio ||
+        !parse("startvideo 1-002-City 60 audio").audio || !parse("startvideo 1-002-City 40 audio").audio ||
         parse("startvideo 2-1-test 40").number != 40 ||
         parse("stopvideo").action != Action::StopVideo) return 11;
     static_assert(codePage("pl") == 1250 && codePage("ru") == 1251);
@@ -61,7 +76,8 @@ int main() {
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
                        "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",
                        "startvideo 1-x 61", "startvideo CON 60", "stopvideo x",
-                       "startvideo 1-x 60 other", "startvideo 1-x",
+                       "startvideo 1-x 60 other", "startvideo 1-x", "startvideo 1-x 60 audio audio",
+                       "startvideo 1-x 60 audio extra", "startvideo 1-x audio", "startvideo 1-x 59 audio",
                        "give ITEM -1", "give ITEM 10001", "walk WP 0", "talk", "choose X Y", "skip 1",
                        "offers", "offers DIA_A extra", "journal A.B", "journal A B",
                        "play 1", "setglobal FOO", "setglobal A.B 1", "setglobal X 2147483648", "setglobal X 0 1",

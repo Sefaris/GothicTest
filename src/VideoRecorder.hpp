@@ -18,10 +18,12 @@ struct VideoClock {
 
 class VideoRecorder {
 public:
-    VideoRecorder(const std::string& stem, int fps);
+    VideoRecorder(const std::string& stem, int fps, bool audio);
     ~VideoRecorder();
     VideoRecorder(const VideoRecorder&) = delete;
     VideoRecorder& operator=(const VideoRecorder&) = delete;
+    bool hasAudio() const noexcept;
+    void beginFrame();
     void write(const Frame& frame);
     std::string finish();
     VideoClock clock;

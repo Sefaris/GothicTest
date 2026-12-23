@@ -55,8 +55,8 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `offers INFO`, `knows INFO` | Boolean. Check the current choice menu or whether information has been told. |
 | `skip` | Advance spoken dialogue for one accelerated interval. |
 | `shot` | JSON width and height followed by tightly packed four-byte BGRA pixels. The client encodes the PNG. |
-| `startvideo STEM FPS` | Arm one recording. Returns `true`. FPS is 60 or 40. |
-| `stopvideo` | Finalize the MP4 and return JSON with `width`, `height`, `fps` and `frames`. |
+| `startvideo STEM FPS [audio]` | Arm one recording. Returns `true`. FPS is 60 or 40. The optional literal `audio` enables game audio in windowed mode. |
+| `stopvideo` | Finalize the MP4 and return JSON with `width`, `height`, `fps` and `frames`. Clips with an audio track also return `"audio":true`. |
 
 ### Video recording
 
@@ -65,6 +65,10 @@ These commands extend protocol 1. The greeting, framing and existing commands re
 Capture can be armed before a load. It records only subsequent gameplay renders, including those inside a single command. Waiting at a breakpoint, reading state and loading a world produce no frames. Send at least one command that advances gameplay, then `stopvideo` before reusing the process, handing off control or quitting. A second start, a stop without a start and an empty clip return errors.
 
 The simulation counter and command durations use 40 logical ticks per second of ordinary gameplay. At 60 fps the adapter runs three shorter engine steps every two ticks, keeping the fractional remainder across commands. At 40 fps it uses the standard step. Dialogue skipping still accelerates speech. The writer timestamps every render independently of wall time, so headless speed and visible playback multipliers do not set the MP4 rate.
+
+For `startvideo 1-001-Walk 60 audio`, the bridge uses [WASAPI process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/) for the current process tree on Windows build 20348 or later. Unsupported capture and headless requests fail explicitly. There is no system audio fallback. Older video-only bridges reject the extra argument. Omit it for silent clips.
+
+Capture starts on the first gameplay render. The game mix paces the clip at normal speed, overriding the window multiplier until stop. Each render consumes 800 stereo PCM frames at 60 fps or 1,200 at 40 fps. Both MP4 tracks use the same timestamps. AAC encoding uses 48 kHz and 192 kb/s. The bridge drops stale mixer output after a long pause or stall. Use full dialogue playback and a resolution that can be encoded in real time.
 
 ### Merchant windows
 

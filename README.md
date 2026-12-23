@@ -39,7 +39,7 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 Both editions require Union and use the same x86 DLL. The bridge detects the engine at startup and communicates with the runner over [protocol 1](docs/protocol.md).
 
-The optional [MP4 recorder](docs/protocol.md#video-recording) requires a runner with `game.startVideo()` and Windows Media Foundation with the H.264 encoder. Media components load on the first recording request. Capture uses the game's own frame buffer in windowed and headless sessions. It records no desktop pixels or audio.
+The optional [MP4 recorder](docs/protocol.md#video-recording) requires a runner with `game.startVideo()` and Windows Media Foundation with the H.264 encoder. Media components load on the first recording request. Capture uses the game's own frame buffer in windowed and headless sessions. Clips are silent by default. In windowed runs on Windows build 20348 or later, `game.startVideo('Walk', { audio: true })` adds stereo AAC from the game's process tree.
 
 ## Run a first test
 
