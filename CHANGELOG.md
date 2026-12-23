@@ -1,14 +1,20 @@
 # Changelog
 
-## Unreleased
+## [0.1.1-build.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.6) — 2026-12-23
 
 - Support `startvideo STEM FPS audio` for stereo AAC from the game process tree. Windowed recordings with audio use real-time pacing at 60 or 40 fps.
+- Use `game.startVideo('Walk', { audio: true })` with `@sefaris/gothic-e2e-tests` 0.1.5 or later.
 
-- Add optional `startvideo` and `stopvideo` commands to protocol 1 for full-frame H.264 recording at 60 or 40 fps in both games. Existing clients can continue using screenshots alone.
+## [0.1.1-build.5](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.5) — 2026-12-23
 
+- Add `startvideo` and `stopvideo` to protocol 1 for silent, full-frame H.264 recording at 60 or 40 fps in both games. The runner exposes these commands in `@sefaris/gothic-e2e-tests` 0.1.4 and later.
+
+## [0.1.1-build.4](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.4) — 2026-12-22
+
+- Add `take`, `loot`, `useitem`, `usemob` and `simulatehit` to protocol 1. These commands are available in `@sefaris/gothic-e2e-tests` 0.1.3 and later.
 - Read `[SETTINGS]` → `World` for Gothic II new games, matching the game's case-sensitive menu lookup. A profile containing only lowercase `world` now fails before loading. Gothic I and saved games keep their existing behavior.
 
-## 0.1.1 — 2026-12-21
+## [0.1.1-build.3](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.3) — 2026-12-21
 
 - Document installation, updates and version checks through the runner CLI and Studio.
 - Publish a tested DLL when a matching version tag accompanies the push to `master`. Untagged builds still produce drafts.
