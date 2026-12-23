@@ -6,7 +6,7 @@
 
 namespace gothicTest::GT_VARIANT {
 
-Reply capture() {
+Frame capture() {
     using namespace GT_API;
     if (hasDxFrame()) return captureDxFrame();
     if (!zrenderer) throw std::runtime_error("Renderer unavailable");
@@ -18,7 +18,7 @@ Reply capture() {
     if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 16777216)
         throw std::runtime_error("Invalid screenshot dimensions");
     image->ConvertToNewFormat(zRND_TEX_FORMAT_ARGB_8888);
-    Reply result{"{\"width\":" + std::to_string(width) + ",\"height\":" + std::to_string(height) + "}"};
+    Frame result{static_cast<unsigned>(width), static_cast<unsigned>(height), {}};
     result.pixels.resize(width * height * 4);
     if (!image->CopyTextureDataTo(0, result.pixels.data(), width * 4))
         throw std::runtime_error("Cannot copy screenshot pixels");

@@ -49,12 +49,14 @@ if(GOTHICTEST_BUILD_PLUGIN)
     add_library(GothicTest SHARED ${adapter_sources} $<TARGET_OBJECTS:GothicTestClassic>
         src/Channel.cpp src/Channel.hpp src/CommandBuffer.hpp
         src/Protocol.cpp src/Protocol.hpp
+        src/Frame.hpp src/VideoRecorder.cpp src/VideoRecorder.hpp
         src/DxCapture.cpp src/DxCapture.hpp src/TestMouse.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/Bridge.rc")
     target_compile_definitions(GothicTest PRIVATE __G1 UNION_MULTIPLATFORM)
     target_compile_features(GothicTest PRIVATE cxx_std_17)
     target_compile_options(GothicTest PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/wd4005>")
-    target_link_libraries(GothicTest PRIVATE union)
+    target_link_libraries(GothicTest PRIVATE union mfplat mfreadwrite mfuuid ole32 delayimp)
+    target_link_options(GothicTest PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
     install(TARGETS GothicTest RUNTIME DESTINATION .)
 endif()
 

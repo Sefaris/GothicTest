@@ -9,8 +9,8 @@ constexpr int timeMultiplier(char option) {
     return option >= '1' && option <= '8' ? option - '0' : defaultTimeMultiplier;
 }
 
-constexpr auto frameInterval(int multiplier) {
-    return std::chrono::microseconds(25000 / multiplier);
+constexpr auto frameInterval(int multiplier, int fps = 40) {
+    return std::chrono::microseconds(1000000 / fps / multiplier);
 }
 
 // Gothic applies frame time to mouse deltas a second time. Match 60 Hz

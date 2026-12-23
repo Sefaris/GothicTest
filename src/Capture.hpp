@@ -1,7 +1,7 @@
 #pragma once
 #include "Engine.hpp"
-#include "Protocol.hpp"
+#include "Frame.hpp"
 
 namespace gothicTest::GT_VARIANT {
-Reply capture();
+Frame capture();
 }

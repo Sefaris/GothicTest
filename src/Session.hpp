@@ -2,6 +2,7 @@
 #include "Engine.hpp"
 #include "Protocol.hpp"
 #include "Playback.hpp"
+#include "VideoRecorder.hpp"
 
 namespace gothicTest { class Channel; }
 
@@ -19,6 +20,7 @@ private:
     bool visible_ = false;
     int timeMultiplier_ = defaultTimeMultiplier;
     int frame_ = 0;
+    std::unique_ptr<VideoRecorder> video_;
     void load(int slot);
     void advance(int count);
 };

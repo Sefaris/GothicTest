@@ -29,6 +29,13 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "startvideo") {
+        if (arg.empty() || arg.size() > 96 || arg[0] < '0' || arg[0] > '9' ||
+            arg.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-") != std::string::npos ||
+            (count != "40" && count != "60") || input >> extra)
+            throw std::invalid_argument("Expected startvideo NAME 40|60");
+        return {Action::StartVideo, arg, number(count, 40, 60)};
+    }
     if (op == "place" || op == "move") {
         std::string third;
         input >> third;
@@ -91,6 +98,7 @@ Command parse(const std::string& line) {
     if (op == "closetrade") return {Action::TradeClose};
     if (op == "newgame") return {Action::NewGame};
     if (op == "shot") return {Action::Shot};
+    if (op == "stopvideo") return {Action::StopVideo};
     if (op == "state") return {Action::State};
     if (op == "skip") return {Action::Skip};
     if (op == "quit") return {Action::Quit};

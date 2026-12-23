@@ -1,11 +1,11 @@
 #pragma once
-#include "Protocol.hpp"
+#include "Frame.hpp"
 
 namespace gothicTest {
 
 void initDxCapture();
 bool hasDxFrame();
-Reply captureDxFrame();
+Frame captureDxFrame();
 
 struct FrameCapture {
     explicit FrameCapture(bool record);

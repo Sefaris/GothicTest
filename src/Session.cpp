@@ -105,22 +105,27 @@ void Session::advance(int count) {
     const bool live = visible_ && loaded_;
     std::optional<FixedStep> time;
     auto deadline = std::chrono::steady_clock::now();
-    if (loaded_ && ogame && !skippingSpeech()) time.emplace(ogame->timeStep, 0.025f);
-    for (int i = 0; i < count; ++i) {
+    const bool recording = loaded_ && video_;
+    const int fps = recording ? video_->clock.fps : 40;
+    const int renders = recording ? video_->clock.renders(count) : count;
+    if (loaded_ && ogame)
+        time.emplace(ogame->timeStep, (skippingSpeech() ? 1.6f : 1.f) / fps);
+    for (int i = 0; i < renders; ++i) {
         if (live && !pumpMessages()) manager_.exitGame = 1;
         if (!ogame || !player || !ogame->GetGameWorld() || manager_.exitGame)
             throw std::runtime_error("Session lost");
         if (loaded_ && ogame->IsOnPause()) ogame->Unpause();
         if (skippingSpeech()) alignDialogueTurn();
-        FrameCapture frame(capture_ && i == count - 1);
+        FrameCapture frame(recording || (capture_ && i == renders - 1));
         ogame->Render();
         ogame->RenderBlit();
-        ++frame_;
+        if (recording) video_->write(capture());
         if (live) {
-            deadline += frameInterval(timeMultiplier_);
+            deadline += frameInterval(timeMultiplier_, fps);
             std::this_thread::sleep_until(deadline);
         }
     }
+    frame_ += count;
 }
 
 void Session::load(int slot) {
@@ -178,14 +183,28 @@ void Session::load(int slot) {
 }
 
 Reply Session::run(const Command& command) {
+    if (command.action == Action::StartVideo) {
+        if (video_) throw std::runtime_error("Video recording already active");
+        if (!capture_) initDxCapture();
+        video_ = std::make_unique<VideoRecorder>(command.name, command.number);
+        return {"true"};
+    }
+    if (command.action == Action::StopVideo) {
+        if (!video_) throw std::runtime_error("No active video recording");
+        auto recording = std::move(video_);
+        return {recording->finish()};
+    }
     if (command.action == Action::NewGame) load(0);
     if (command.action == Action::Load) load(command.number);
     if (!loaded_ || !ogame || !player || !ogame->GetGameWorld())
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
-    case Action::Shot:
+    case Action::Shot: {
         if (!capture_) throw std::runtime_error("Screenshots disabled for this run");
-        return capture();
+        auto frame = capture();
+        return {"{\"width\":" + std::to_string(frame.width) + ",\"height\":" +
+                std::to_string(frame.height) + "}", std::move(frame.pixels)};
+    }
     case Action::Place:
     case Action::Goto: {
         if (inDialogue()) throw std::runtime_error("Finish the conversation before moving");
@@ -235,7 +254,6 @@ Reply Session::run(const Command& command) {
     case Action::Skip: {
         SkipScope skip(timeMultiplier_);
         skipSpeech();
-        const FixedStep time(ogame->timeStep, 0.04f);
         advance(8);
         break;
     }

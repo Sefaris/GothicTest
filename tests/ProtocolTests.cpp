@@ -2,6 +2,7 @@
 #include "GameEncoding.hpp"
 #include "Playback.hpp"
 #include "Protocol.hpp"
+#include "VideoRecorder.hpp"
 
 #include <stdexcept>
 #include <string>
@@ -9,6 +10,13 @@
 using namespace gothicTest;
 
 int main() {
+    VideoClock smooth{60}, normal{40};
+    if (smooth.renders(1) != 1 || smooth.renders(1) != 2 || smooth.renders(38) != 57 ||
+        normal.renders(1) != 1 || normal.renders(300) != 300) return 10;
+    const auto video = parse("startvideo 1-002-City 60");
+    if (video.action != Action::StartVideo || video.name != "1-002-City" || video.number != 60 ||
+        parse("startvideo 2-1-test 40").number != 40 ||
+        parse("stopvideo").action != Action::StopVideo) return 11;
     static_assert(codePage("pl") == 1250 && codePage("ru") == 1251);
     static_assert(codePage("de") == 1252 && codePage("en") == 1252);
     static_assert(codePage("") == 0 && codePage("unknown") == 0);
@@ -51,6 +59,9 @@ int main() {
         quote("a\"\r\\") != "\"a\\\"\\u000d\\\\\"") return 1;
     for (auto input : {"", "stock 1", "offer ORE 0", "request ITEM -1", "buy X 10001", "sell A.B 1", "accepttrade X", "newgame 1", "load", "load 0", "load 21", "load -1", "load 1x", "key X 301",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
+                       "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",
+                       "startvideo 1-x 61", "startvideo CON 60", "stopvideo x",
+                       "startvideo 1-x 60 other", "startvideo 1-x",
                        "give ITEM -1", "give ITEM 10001", "walk WP 0", "talk", "choose X Y", "skip 1",
                        "offers", "offers DIA_A extra", "journal A.B", "journal A B",
                        "play 1", "setglobal FOO", "setglobal A.B 1", "setglobal X 2147483648", "setglobal X 0 1",

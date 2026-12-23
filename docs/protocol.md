@@ -20,6 +20,7 @@ Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect
 | `GOTHIC_TEST_HEADED=1` | Enables visible pacing, message pumping and manual handoff. |
 | `GOTHIC_TEST_HEADLESS=1` | Tells the bridge to skip movie playback. The desktop helper in runner 0.1.2 and later launches the game on an isolated desktop with `-zNoSound -zNoMusic` to disable audio at startup. |
 | `GOTHIC_TEST_CAPTURE=0` | Disables screenshot capture. |
+| `GOTHIC_TEST_VIDEO_DIR` | Absolute directory for completed MP4 clips. The runner creates a fresh directory per run. Only required for video. |
 | `GOTHIC_TEST_SPEED` | Visible playback multiplier from 1 to 8. Defaults to 5. |
 | `GOTHIC_TEST_LANGUAGE` | Decodes game text with Windows code pages 1250 for pl, 1251 for ru and 1252 for en or de. Other values use the Windows ANSI code page. |
 
@@ -54,6 +55,16 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `offers INFO`, `knows INFO` | Boolean. Check the current choice menu or whether information has been told. |
 | `skip` | Advance spoken dialogue for one accelerated interval. |
 | `shot` | JSON width and height followed by tightly packed four-byte BGRA pixels. The client encodes the PNG. |
+| `startvideo STEM FPS` | Arm one recording. Returns `true`. FPS is 60 or 40. |
+| `stopvideo` | Finalize the MP4 and return JSON with `width`, `height`, `fps` and `frames`. |
+
+### Video recording
+
+These commands extend protocol 1. The greeting, framing and existing commands remain compatible with older clients. Earlier DLLs return an unknown command error on `startvideo`. The bridge adds `.mp4` to a 1–96 character stem starting with a digit and containing only ASCII letters, digits, underscores and hyphens. The client supplies the directory through the environment and the bridge rejects existing files.
+
+Capture can be armed before a load. It records only subsequent gameplay renders, including those inside a single command. Waiting at a breakpoint, reading state and loading a world produce no frames. Send at least one command that advances gameplay, then `stopvideo` before reusing the process, handing off control or quitting. A second start, a stop without a start and an empty clip return errors.
+
+The simulation counter and command durations use 40 logical ticks per second of ordinary gameplay. At 60 fps the adapter runs three shorter engine steps every two ticks, keeping the fractional remainder across commands. At 40 fps it uses the standard step. Dialogue skipping still accelerates speech. The writer timestamps every render independently of wall time, so headless speed and visible playback multipliers do not set the MP4 rate.
 
 ### Merchant windows
 

@@ -83,11 +83,11 @@ FrameCapture::FrameCapture(bool record) { captured = false; recording = record; 
 FrameCapture::~FrameCapture() { recording = false; }
 bool hasDxFrame() { return captured; }
 
-Reply captureDxFrame() {
+Frame captureDxFrame() {
     const bool rgba = desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM || desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     if (!rgba && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)
         throw std::runtime_error("Unsupported DXGI screenshot format");
-    Reply result{"{\"width\":" + std::to_string(desc.Width) + ",\"height\":" + std::to_string(desc.Height) + "}"};
+    Frame result{desc.Width, desc.Height, {}};
     const UINT stride = desc.Width * 4;
     result.pixels.resize(stride * desc.Height);
     D3D11_MAPPED_SUBRESOURCE mapped;
