@@ -16,7 +16,11 @@ Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect
 
 After a successful world load, use `menu pause` from gameplay to open the native in-game menu. Menu navigation and `shot` remain available. World commands require resuming first. At the root, `menu ESC` resumes the existing session and returns an empty name and null item and label. ESC in a submenu returns to its parent as usual. The simulation frame counter stays unchanged during navigation.
 
-Before the first world command, `menu open` renders the native MENU_MAIN. Use `menu UP`, `menu DOWN`, `menu ENTER` (scripted submenu or Back), `menu ESC` (parent) or `menu advance N` (1–300 rendered frames). Replies contain the menu symbol `name`, selected symbol `item` and localized `label`. The latter two can be null. `shot` now works here as well. A menu command never executes a terminal action such as loading, quitting or playing an intro. Use `newgame` or `load SLOT` to leave the menu and enter the world. `quit` closes the test without loading a world. Existing clients can still start directly with a world command.
+Before the first world command, `menu open` renders the native MENU_MAIN. Use `menu UP`, `menu DOWN`, `menu ENTER` (scripted submenu or Back), `menu ESC` or `menu advance N` (1–300 rendered frames). Replies contain the menu symbol `name`, selected symbol `item` and localized `label`. The latter two can be null. Use `shot` to capture a menu frame.
+
+In a submenu, `menu ESC` returns to the parent. Since GothicTest 0.1.3, ESC at the title root invokes the native handler. If a mod queues a submenu, the bridge opens it and returns its selection. If the handler ignores ESC, the current menu stays active. An attempt to close the root or run an unsupported action returns an error and leaves the test session open.
+
+A menu command never executes a terminal action such as loading, quitting or playing an intro. Use `newgame` or `load SLOT` to leave the menu and enter the world. `quit` closes the test without loading a world. Existing clients can still start directly with a world command.
 
 A menu rendered over an active world may include a `scene` object with `world`, `actor`, nullable `armor` and world coordinates `x`, `y`, `z`. The actor is the player or, in a title world without a player, its sole NPC. UP and DOWN also hold their key during the render so tests can detect movement in the background.
 

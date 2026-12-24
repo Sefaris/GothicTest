@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.1.2-build.9 — 2026-12-24
+## [0.1.3](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.3) — 2026-12-24
+
+- Pass `menu ESC` at the title screen to the native menu handler. Tests can now follow a submenu opened by a mod and inspect the resulting selection with `await game.menu.press('ESC')`.
+- Reject attempts to close the title screen or run a terminal action. ESC still returns to the parent from a submenu and resumes gameplay at the pause menu root. The existing runner and protocol 1 remain compatible.
+
+## [0.1.2-build.9](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.2-build.9) — 2026-12-24
 
 - Select the requested slot in the load menu before loading a save. Mods that use LeGo can now find their data for that slot instead of looking in the quicksave.
 - Allow up to 60 seconds for world entry. The old 3,000-frame limit could expire before Gothic II finished loading at high frame rates.

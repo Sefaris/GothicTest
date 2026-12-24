@@ -96,12 +96,32 @@ Reply Session::menu(const Command& command) {
         if (command.name == "UP") current->PreviousOption();
         if (command.name == "DOWN") current->NextOption();
         if (command.name == "ESC") {
-            if (menus_.size() == 1) {
-                if (!pausedMenu_) throw std::runtime_error("Already at main menu");
+            if (menus_.size() > 1) {
+                leaveMenu();
+            } else if (pausedMenu_) {
                 closeMenus();
                 return {R"({"name":"","item":null,"label":null})"};
+            } else {
+                // Let the mod handle title ESC. Step a queued submenu without
+                // entering Run() or letting a terminal action end the session.
+                const auto previousExit = current->m_exitState;
+                current->HandleEvent(KEY_ESCAPE);
+                const auto exitState = current->m_exitState;
+                current->m_exitState = previousExit;
+                if (current->forcedSelAction) {
+                    const auto action = current->forceSelAction;
+                    const auto target = current->forceSelAction_S;
+                    current->forcedSelAction = 0;
+                    current->forceSelAction = SEL_ACTION_UNDEF;
+                    current->forceSelAction_S = "";
+                    current->forceSelActionItem = nullptr;
+                    if (exitState != zCMenu::GO || action != SEL_ACTION_STARTMENU)
+                        throw std::runtime_error("Unsupported title ESC action");
+                    enter(target);
+                } else if (exitState != previousExit) {
+                    throw std::runtime_error("ESC would close the title menu");
+                }
             }
-            leaveMenu();
         }
         if (command.name == "ENTER") {
             auto* item = current->GetActiveItem();
