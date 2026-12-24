@@ -19,6 +19,7 @@ struct Command {
     int number = 0;
     int x = 0, z = 0;
     bool audio = false;
+    std::vector<std::string> keys{};
 };
 
 struct Reply {

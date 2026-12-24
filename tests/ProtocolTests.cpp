@@ -11,6 +11,11 @@
 using namespace gothicTest;
 
 int main() {
+    const auto chord = parse("key CTRL+UP 12");
+    if (chord.action != Action::Key || chord.number != 12 ||
+        chord.keys != std::vector<std::string>{"CTRL", "UP"} ||
+        parse("key SHIFT+W+LEFT 300").keys.size() != 3 ||
+        parse("key TAB 1").keys != std::vector<std::string>{"TAB"}) return 22;
     static_assert(AudioBuffer::perRender(40) * 40 == AudioBuffer::rate);
     static_assert(AudioBuffer::perRender(60) * 60 == AudioBuffer::rate);
     AudioBuffer audio;
@@ -81,6 +86,9 @@ int main() {
         parse("place -4 5 6").x != -4 || parse("move 10 -20 40").z != -20 ||
         quote("a\"\r\\") != "\"a\\\"\\u000d\\\\\"") return 1;
     for (auto input : {"", "stock 1", "offer ORE 0", "request ITEM -1", "buy X 10001", "sell A.B 1", "accepttrade X", "menu", "menu open 1", "menu pause 1", "menu SPACE", "menu advance 0", "menu advance 301", "newgame 1", "load", "load 0", "load 21", "load -1", "load 1x", "key X 301",
+                       "key CTRL+ 1", "key +UP 1", "key CTRL++UP 1", "key CTRL+UP+CTRL 1",
+                       "key CTRL+up 2", "key CTRL+UP 0", "key CTRL+UP 301", "key CTRL+UP 1 2",
+                       "key CTRL+UP,X 1", "menu CTRL+UP", "npc A+B",
                        "menu journal 1", "menu LEFT 2", "menu RIGHT 3", "menu journal open",
                        "save", "save 0", "save 21", "save -1", "save 2x", "save 1 2",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",

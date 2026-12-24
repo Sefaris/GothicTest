@@ -1,5 +1,6 @@
 #include "Protocol.hpp"
 #include "CommandBuffer.hpp"
+#include <algorithm>
 #include <charconv>
 #include <sstream>
 #include <stdexcept>
@@ -61,8 +62,20 @@ Command parse(const std::string& line) {
         return {Action::Goto, arg, count.empty() ? 60 : number(count, 1, 300)};
     }
     if (op == "key") {
-        validate(arg);
-        return {Action::Key, arg, number(count, 1, 300)};
+        Command command{Action::Key, arg, number(count, 1, 300)};
+        std::size_t start = 0;
+        for (;;) {
+            const auto end = arg.find('+', start);
+            const auto key = arg.substr(start, end - start);
+            validate(key);
+            auto& keys = command.keys;
+            if (std::find(keys.begin(), keys.end(), key) != keys.end())
+                throw std::invalid_argument("Duplicate key");
+            keys.push_back(key);
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        return command;
     }
     if (op == "give" || op == "walk") {
         validate(arg);

@@ -5,7 +5,7 @@ The bridge runs inside the game. A client starts a fresh process, connects to it
 ## Session and transport
 
 1. The client creates `\\.\pipe\GothicTest-<id>` before it starts the game. Use a fresh 32-character lowercase hexadecimal ID as `GOTHIC_TEST_SESSION` in the child environment.
-2. On entering the game menu, the matching Union adapter opens the pipe and sends a framed JSON greeting `{"protocol":1}`. With no valid session ID, the game follows its normal menu path.
+2. On entering the game menu, the matching Union adapter opens the pipe and sends a framed JSON greeting such as `{"protocol":1,"multiProcess":true}`. The optional boolean reports whether `MultiProcess.asi` is loaded. Older bridges send only `protocol`. With no valid session ID, the game follows its normal menu path.
 3. Send an ASCII command terminated by LF. The payload before LF can contain at most 128 bytes. Commands are lowercase and positional. Script identifiers are 1–96 characters from `A–Z`, `0–9` and `_`. Integers are decimal.
 4. Read two little-endian unsigned 32-bit lengths, then exactly that many JSON bytes and pixel bytes, in that order. Decode JSON as UTF-8. Both header and body can arrive in fragments. Wait for the complete reply before sending another command.
 5. The first world command must be `newgame` or `load SLOT`. Use `quit` for normal termination. A visible, loaded game also accepts `play`, which releases the session to the player. Both return `true`.
@@ -55,7 +55,7 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `load SLOT` | Load an existing save in slot 1–15 (Gothic I) or 1–20 (Gothic II). Both load operations reset the frame counter. |
 | `state` | Read the latest state without rendering another frame. |
 | `advance N` | Render 1–300 frames. |
-| `key KEY N` | Hold the key for 1–300 frames, then render the release. Bindings are profile dependent. |
+| `key KEY[+KEY...] N` | Hold all distinct keys together for 1–300 ticks, then render one release tick. For example, `key CTRL+UP 6` advances seven ticks. All physical keys and their bound actions are active before the first event. Bindings depend on the profile. |
 | `goto WP [N]` | Teleport to a waypoint. Settle for 1–300 frames, default 60. |
 | `place X Y Z` | Place the hero at integer world coordinates and refresh nearby NPCs. |
 | `walk WP R`, `move X Z R` | Walk toward a point on the horizontal plane. Radius 30–1000. Coordinates range from −1000000 to 1000000. |

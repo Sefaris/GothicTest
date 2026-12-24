@@ -11,6 +11,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 #include <ZenGin/zGothicAPI.h>
 
 namespace gothicTest::GT_VARIANT {
@@ -79,7 +80,9 @@ bool Session::serve(Channel& channel) {
     char captureSetting[2]{};
     capture_ = GetEnvironmentVariableA("GOTHIC_TEST_CAPTURE", captureSetting, 2) != 1 || captureSetting[0] != '0';
     if (capture_) initDxCapture();
-    channel.send({"{\"protocol\":1}"});
+    channel.send({GetModuleHandleW(L"MultiProcess.asi")
+        ? "{\"protocol\":1,\"multiProcess\":true}"
+        : "{\"protocol\":1,\"multiProcess\":false}"});
     std::string line;
     while (!manager_.exitGame && channel.receive(line)) {
         Reply reply;
@@ -142,6 +145,7 @@ void Session::advance(int count) {
         if (audio) video_->beginFrame();
         ogame->Render();
         ogame->RenderBlit();
+        KeyHold::endFrame();
         if (recording) video_->write(capture());
         // Audio capture paces the renderer from the game's real-time mix.
         if (live && !audio) {
@@ -323,7 +327,7 @@ Reply Session::run(const Command& command) {
         faceTarget(command);
         {
             KeyHold key(KEY_W);
-            zCInputCallback::DoEvents(KEY_W);
+            key.dispatch();
             for (int i = 0; i < 90 && !inDialogue() && distanceTo(command) > command.number; ++i) {
                 faceTarget(command);
                 advance(5);
@@ -335,10 +339,11 @@ Reply Session::run(const Command& command) {
         break;
     }
     case Action::Key: {
-        const int code = keyCode(command.name);
         {
-            KeyHold key(code);
-            zCInputCallback::DoEvents(code);
+            std::vector<int> codes;
+            for (const auto& name : command.keys) codes.push_back(keyCode(name));
+            KeyHold keys(std::move(codes));
+            keys.dispatch();
             advance(command.number);
         }
         advance(1);

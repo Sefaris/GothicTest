@@ -39,6 +39,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 Both editions require Union and use the same x86 DLL. The bridge detects the engine at startup and communicates with the runner over [protocol 1](docs/protocol.md).
 
+With GothicTest 0.1.5 and runner 0.1.9 or later, press several keys on the same frames, for example `await game.keyboard.press(['Ctrl', 'Up'], { frames: 6 })`. The optional [MultiProcess](https://github.com/Patrix9999/MultiProcess) plugin is managed by the runner. Keep it out of Union's `Autorun` folder. This bridge reports its presence at startup.
+
 The optional [MP4 recorder](docs/protocol.md#video-recording) requires a runner with `game.startVideo()` and Windows Media Foundation with the H.264 encoder. Media components load on the first recording request. Capture uses the game's own frame buffer in windowed and headless sessions. Clips are silent by default. In windowed runs on Windows build 20348 or later, `game.startVideo('Walk', { audio: true })` adds stereo AAC from the game's process tree.
 
 ## Run a first test

@@ -1,13 +1,14 @@
 #include "Input.hpp"
+#include <algorithm>
 #include <stdexcept>
+#include <utility>
 #include <ZenGin/zGothicAPI.h>
 
 namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 
 namespace {
-int held = 0;
-unsigned short action = 0;
+KeyHold* held = nullptr;
 }
 
 int keyCode(const std::string& name) {
@@ -24,19 +25,48 @@ int keyCode(const std::string& name) {
     throw std::invalid_argument("Unsupported key");
 }
 
-KeyHold::KeyHold(int code) {
-    held = code;
-    action = zinput->GetFirstBindedLogicalKey(static_cast<unsigned short>(code));
-    if (action) zinput->SetState(action, 1);
+KeyHold::KeyHold(int code) : KeyHold(std::vector<int>{code}) {}
+
+KeyHold::KeyHold(std::vector<int> codes) : codes_(std::move(codes)) {
+    if (held) throw std::logic_error("Keyboard input already active");
+    // Two physical keys may share one binding (e.g. W and UP).
+    for (const int code : codes_) {
+        const auto id = zinput->GetFirstBindedLogicalKey(static_cast<unsigned short>(code));
+        if (id && std::find(actions_.begin(), actions_.end(), id) == actions_.end())
+            actions_.push_back(id);
+    }
+    held = this;
+    for (const auto id : actions_) zinput->SetState(id, 1);
+}
+
+void KeyHold::dispatch() const {
+    // Even the first event must see all keys down.
+    for (const int code : codes_) zCInputCallback::DoEvents(code);
 }
 
 KeyHold::~KeyHold() {
-    if (action) zinput->SetState(action, 0);
-    held = 0;
-    action = 0;
+    held = nullptr;
+    for (const auto id : actions_) zinput->SetState(id, 0);
 }
 
-bool KeyHold::pressed(int code) { return held && held == code; }
-bool KeyHold::active(unsigned short id) { return action && action == id; }
+bool KeyHold::pressed(int code) {
+    return held && std::find(held->codes_.begin(), held->codes_.end(), code) != held->codes_.end();
+}
+
+bool KeyHold::combined(unsigned short id) {
+    return held && held->codes_.size() > 1 && active(id);
+}
+
+bool KeyHold::firstFrame() {
+    return held && held->firstFrame_;
+}
+
+void KeyHold::endFrame() {
+    if (held) held->firstFrame_ = false;
+}
+
+bool KeyHold::active(unsigned short id) {
+    return held && std::find(held->actions_.begin(), held->actions_.end(), id) != held->actions_.end();
+}
 
 } // namespace gothicTest::GT_VARIANT

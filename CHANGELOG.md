@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.5](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.5) — 2026-12-24
+
+- Hold several keys and their mapped actions on the same frames, e.g. `key CTRL+UP 6`. Runner 0.1.9 exposes combinations through `game.press()` and `game.keyboard.press()`. Single keys still use the same command.
+- Report whether the optional MultiProcess ASI plugin is loaded in the protocol 1 greeting.
+
 ## [0.1.4](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.4) — 2026-12-24
 
 - Open and navigate the native journal with `menu journal`. Read the selected title and text, take screenshots and return to the same gameplay frame.

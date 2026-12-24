@@ -30,6 +30,15 @@ float __fastcall getState(zCInput_Win32* input, void* edx, unsigned short action
     return originalState(input, edx, action);
 }
 
+int __fastcall getToggled(zCInput_Win32*, void*, unsigned short);
+auto originalToggled = on(addresses.getToggled, &getToggled);
+int __fastcall getToggled(zCInput_Win32* input, void* edx, unsigned short action) {
+    // Combat checks the initial direction press separately from the held
+    // action. The renderer can clear the engine's toggle before that check.
+    if (KeyHold::combined(action)) return KeyHold::firstFrame() ? 1 : 0;
+    return originalToggled(input, edx, action);
+}
+
 // Don't cut to the other speaker for every skipped line.
 void __fastcall refresh(oCInformationManager* manager);
 auto originalRefresh = on(addresses.cameraRefresh, &refresh);
