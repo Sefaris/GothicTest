@@ -55,6 +55,9 @@ struct TestViews {
 };
 }
 
+Session::Session(CGameManager& manager) : manager_(manager) {}
+Session::~Session() = default;
+
 bool Session::serve(Channel& channel) {
     TestViews views;
     struct MenuCleanup {

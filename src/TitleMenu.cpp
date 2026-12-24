@@ -18,7 +18,8 @@ void Session::leaveMenu() {
     const bool exclusive = (menu->flags & MN_EXCLUSIVE) != 0;
     menu->Leave();
     zCMenu::activeList.RemoveOrder(menu);
-    menu->Release();
+    // The log screen owns its menu. Only menus obtained from Create need Release here.
+    if (!journal_ || menu != journal_->m_pLogMenu) menu->Release();
     if (!menus_.empty() && exclusive) {
         // ScreenInit rebuilds the items and selects the default. Never keep
         // an item pointer across ScreenDone and ScreenInit.
@@ -31,7 +32,12 @@ void Session::leaveMenu() {
 }
 
 void Session::closeMenus() {
+    // A disconnected client or a switch to manual play can skip the usual ESCs.
+    if (journal_ && journalFocus_ != JournalFocus::Tabs)
+        leaveJournal(*journal_->m_pLogMenu, journalFocus_);
     while (!menus_.empty()) leaveMenu();
+    journal_.reset();
+    journalFocus_ = JournalFocus::Tabs;
     if (pausedMenu_) {
         pausedMenu_ = false;
         zCMenu::inGameMenu = previousMenuMode_;
@@ -43,9 +49,7 @@ void Session::closeMenus() {
 
 Reply Session::menu(const Command& command) {
     constexpr std::size_t maxDepth = 16;
-    auto enter = [&](const zSTRING& name) {
-        if (menus_.size() >= maxDepth) throw std::runtime_error("Menu nesting limit reached");
-        auto* next = zCMenu::Create(name);
+    auto activate = [&](zCMenu* next) {
         if (!next) throw std::runtime_error("Menu unavailable");
         // Match HandleSelAction: only exclusive children replace the parent's views.
         if (!menus_.empty() && (next->flags & MN_EXCLUSIVE)) {
@@ -59,7 +63,11 @@ Reply Session::menu(const Command& command) {
         next->Activate();
         next->Enter();
     };
-    if (command.name == "pause") {
+    auto enter = [&](const zSTRING& name) {
+        if (menus_.size() >= maxDepth) throw std::runtime_error("Menu nesting limit reached");
+        activate(zCMenu::Create(name));
+    };
+    if (command.name == "pause" || command.name == "journal") {
         if (!menus_.empty()) throw std::runtime_error("Menu already open");
         if (!loaded_ || !ogame || !player || ogame->IsOnPause() || ogame->inLoadSaveGame ||
             inDialogue() || player->inventory2.IsOpen())
@@ -76,7 +84,11 @@ Reply Session::menu(const Command& command) {
         zCMenu::inGameMenu = 1;
         pausedMenu_ = true;
         try {
-            enter(zSTRING("MENU_MAIN"));
+            if (command.name == "journal") {
+                journal_ = std::make_unique<oCLogScreen>();
+                activate(journal_->m_pLogMenu);
+                populateJournal(*journal_->m_pLogMenu);
+            } else enter(zSTRING("MENU_MAIN"));
         } catch (...) {
             closeMenus();
             throw;
@@ -90,11 +102,22 @@ Reply Session::menu(const Command& command) {
         if (manager_.initScreen) manager_.InitScreen_Close();
         zCMenu::inGameMenu = 0;
         enter(zSTRING("MENU_MAIN"));
+    } else if (journal_) {
+        if (command.name == "ESC" && journalFocus_ == JournalFocus::Tabs) {
+            closeMenus();
+            return {R"({"name":"","item":null,"label":null})"};
+        }
+        navigateJournal(*journal_->m_pLogMenu, journalFocus_, command.name);
     } else {
         if (menus_.empty()) throw std::runtime_error("Open the main menu first");
         auto* current = menus_.back().screen;
         if (command.name == "UP") current->PreviousOption();
         if (command.name == "DOWN") current->NextOption();
+        if (command.name == "LEFT" || command.name == "RIGHT") {
+            if (!selectedOption(*current))
+                throw std::runtime_error("Select a choice or slider first");
+            current->HandleEvent(keyCode(command.name));
+        }
         if (command.name == "ESC") {
             if (menus_.size() > 1) {
                 leaveMenu();
@@ -134,14 +157,14 @@ Reply Session::menu(const Command& command) {
     }
     // Let background scenes see held arrows during the render, as in normal play.
     std::optional<KeyHold> key;
-    if (command.name == "UP" || command.name == "DOWN") key.emplace(keyCode(command.name));
+    if (!journal_ && (command.name == "UP" || command.name == "DOWN")) key.emplace(keyCode(command.name));
     const int frames = command.number;
     for (int i = 0; i < frames; ++i) {
         if (visible_ && !pumpMessages()) throw std::runtime_error("Session lost");
         FrameCapture frame(capture_ && i == frames - 1);
         menus_.back().screen->Render();
     }
-    return inspectMenu();
+    return inspectMenu(journal_ ? journal_->m_pLogMenu : nullptr, journalFocus_);
 }
 
 } // namespace gothicTest::GT_VARIANT

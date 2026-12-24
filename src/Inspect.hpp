@@ -1,8 +1,11 @@
 #pragma once
 #include "Engine.hpp"
+#include "JournalMenu.hpp"
 #include "Protocol.hpp"
 
+namespace GT_API { class zCMenuItem; }
 namespace gothicTest::GT_VARIANT {
-Reply inspectMenu();
+GT_API::zCMenuItem* selectedOption(GT_API::zCMenu& menu);
+Reply inspectMenu(GT_API::oCMenu_Log* journal, JournalFocus focus);
 Reply inspect(const Command& command, int frame);
 }

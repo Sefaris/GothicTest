@@ -65,6 +65,8 @@ Run it with `npm run tests:run -- --headless --screenshots manual`. The bridge w
 
 With GothicTest 0.1.1-build.8 and runner 0.1.6 or later, use `await game.menu.open()` before loading a world or `await game.menu.pause()` during gameplay to [inspect a menu](docs/protocol.md#title-menu) and take screenshots. In a loaded world, `await game.vob(name).value()` reads a named object's visual and morph animation.
 
+With GothicTest 0.1.4 and runner 0.1.8 or later, `await game.menu.journal()` opens the native journal. Use UP and DOWN to navigate, ENTER to open a list or topic and ESC to return. Inspect `game.menuState?.journal` or take a screenshot at any level. In Options, LEFT and RIGHT adjust the selected choice or slider.
+
 Use `await game.saveSlot(10)` to write a checkpoint to disk. Reserve an empty slot on your test copy. The bridge only replaces saves titled `GothicTest slot N` in the matching slot.
 
 ## Troubleshooting

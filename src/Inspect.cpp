@@ -176,7 +176,20 @@ void state(std::ostream& out, int frame) {
 
 } // namespace
 
-Reply inspectMenu() {
+zCMenuItem* selectedOption(zCMenu& menu) {
+    auto* item = menu.GetActiveItem();
+    if (!item || item->GetIsDisabled()) return nullptr;
+    // Stock game scripts select the label and bind its arrows to the next control.
+    if (item->m_parItemFlags & IT_EFFECTS_NEXT) {
+        const int index = menu.m_mainSel;
+        if (index < 0 || index >= menu.m_listItems.GetNumInList() - 1) return nullptr;
+        item = menu.m_listItems[index + 1];
+    }
+    if (!item || item->GetIsDisabled() || !item->GetIsVisible()) return nullptr;
+    return item->GetType() == MENU_ITEM_CHOICEBOX || item->GetType() == MENU_ITEM_SLIDER ? item : nullptr;
+}
+
+Reply inspectMenu(oCMenu_Log* journal, JournalFocus focus) {
     auto* active = zCMenu::GetActive();
     if (!active) throw std::runtime_error("No active menu");
     std::string scene;
@@ -200,9 +213,32 @@ Reply inspectMenu() {
         scene = data.str();
     }
     auto* item = active->GetActiveItem();
+    std::string option;
+    if (journal) {
+        const auto tab = selectedTab(*journal);
+        const auto pane = focus == JournalFocus::Tabs ? "tabs" : focus == JournalFocus::List ? "list" : "content";
+        const int count = tab.list->m_list.GetNumInList();
+        const int index = tab.list->m_cur_element;
+        std::ostringstream data;
+        data << ",\"journal\":{\"tab\":\"" << tab.name << "\",\"focus\":\"" << pane
+             << "\",\"count\":" << count;
+        if (count == 0) data << ",\"index\":null,\"title\":null,\"content\":null";
+        else {
+            if (index < 0 || index >= count) throw std::runtime_error("Invalid journal selection");
+            auto& row = tab.list->m_list[index];
+            data << ",\"index\":" << index << ",\"title\":" << text(row.title)
+                 << ",\"content\":" << text(row.content);
+        }
+        option = data.str() + "}";
+    } else if (auto* control = selectedOption(*active)) {
+        if (control->GetType() == MENU_ITEM_CHOICEBOX)
+            option = ",\"value\":" + text(static_cast<zCMenuItemChoice*>(control)->GetStringByOption());
+        else
+            option = ",\"value\":" + std::to_string(static_cast<zCMenuItemSlider*>(control)->GetValue());
+    }
     return {"{\"name\":" + text(active->GetName()) +
         ",\"item\":" + (item ? text(item->GetName()) : "null") +
-        ",\"label\":" + (item ? text(item->GetText(0)) : "null") + scene + "}"};
+        ",\"label\":" + (item ? text(item->GetText(0)) : "null") + option + scene + "}"};
 }
 
 Reply inspect(const Command& command, int frame) {

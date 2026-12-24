@@ -16,6 +16,12 @@ Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect
 
 After a successful world load, use `menu pause` from gameplay to open the native in-game menu. Menu navigation and `shot` remain available. World commands require resuming first. At the root, `menu ESC` resumes the existing session and returns an empty name and null item and label. ESC in a submenu returns to its parent as usual. The simulation frame counter stays unchanged during navigation.
 
+Use `menu journal` from active gameplay outside dialogue and inventory to pause and open the native log. Replies include a `journal` object with `tab` (active, completed, failed or notes), `focus` (tabs, list or content), `count`, zero-based `index`, `title` and full `content`. The last three fields are null on empty tabs. The existing `journal` query reads the game log directly when gameplay is active.
+
+UP and DOWN navigate the focused control. ENTER or RIGHT enters a nonempty list or opens its selected entry. ESC or LEFT returns to the previous level. ESC on the tabs resumes the game. Use `menu advance N` to redraw and `shot` to capture any of these screens.
+
+In the title and pause menus, `menu LEFT` and `menu RIGHT` adjust the selected choice or slider through the native menu handler. The optional `value` field contains the localized choice text or numeric slider position. Unadjustable items reject those keys. These commands extend protocol 1 without changing existing required fields.
+
 Before the first world command, `menu open` renders the native MENU_MAIN. Use `menu UP`, `menu DOWN`, `menu ENTER` (scripted submenu or Back), `menu ESC` or `menu advance N` (1–300 rendered frames). Replies contain the menu symbol `name`, selected symbol `item` and localized `label`. The latter two can be null. Use `shot` to capture a menu frame.
 
 In a submenu, `menu ESC` returns to the parent. Since GothicTest 0.1.3, ESC at the title root invokes the native handler. If a mod queues a submenu, the bridge opens it and returns its selection. If the handler ignores ESC, the current menu stays active. An attempt to close the root or run an unsupported action returns an error and leaves the test session open.

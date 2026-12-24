@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.3 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.4 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -30,6 +30,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
     set(adapter_sources
         src/Plugin.cpp src/Engine.hpp
         src/Session.cpp src/Session.hpp src/Playback.hpp src/TitleMenu.cpp
+        src/JournalMenu.cpp src/JournalMenu.hpp
         src/Inspect.cpp src/Inspect.hpp src/GameEncoding.hpp
         src/Capture.cpp src/Capture.hpp
         src/Input.cpp src/Input.hpp

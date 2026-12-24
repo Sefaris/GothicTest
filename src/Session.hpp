@@ -1,9 +1,11 @@
 #pragma once
 #include "Engine.hpp"
 #include "Frame.hpp"
+#include "JournalMenu.hpp"
 #include "Protocol.hpp"
 #include "Playback.hpp"
 #include "VideoRecorder.hpp"
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -13,7 +15,8 @@ namespace gothicTest::GT_VARIANT {
 
 class Session {
 public:
-    explicit Session(GT_API::CGameManager& manager) : manager_(manager) {}
+    explicit Session(GT_API::CGameManager& manager);
+    ~Session();
     bool serve(Channel& channel);
 private:
     Reply run(const Command& command);
@@ -29,6 +32,8 @@ private:
         int selection = -1;
     };
     std::vector<MenuEntry> menus_;
+    std::unique_ptr<GT_API::oCLogScreen> journal_;
+    JournalFocus journalFocus_ = JournalFocus::Tabs;
     std::optional<Frame> beforePause_;
     bool pausedMenu_ = false;
     int previousHud_ = 0;

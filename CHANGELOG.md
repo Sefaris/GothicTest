@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.4](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.4) — 2026-12-24
+
+- Open and navigate the native journal with `menu journal`. Read the selected title and text, take screenshots and return to the same gameplay frame.
+- Adjust choices and sliders with `menu LEFT` and `menu RIGHT`. Menu replies include the current option value. Runner 0.1.8 exposes both features through `game.menu`. Existing protocol 1 clients remain compatible.
+
 ## [0.1.3](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.3) — 2026-12-24
 
 - Pass `menu ESC` at the title screen to the native menu handler. Tests can now follow a submenu opened by a mod and inspect the resulting selection with `await game.menu.press('ESC')`.
