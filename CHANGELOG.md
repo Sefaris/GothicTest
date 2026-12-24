@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.1-build.8 — 2026-12-24
+
+- Open the native title screen with `menu open` or pause a loaded game with `menu pause`. Navigate submenus, render menu frames and take screenshots. ESC restores the parent selection or resumes gameplay at the pause menu root.
+- Read the menu symbol, selected item and localized label. When the menu has a world and an actor, the reply includes the world, actor, armor and position.
+- Inspect the first named world object with `vob NAME` without advancing time. Read its visual, visibility flag and first morph channel's animation and frame. A missing object returns `null`.
+- Save a checkpoint with `save SLOT` without resetting the frame counter. The bridge accepts empty slots and saves titled `GothicTest slot N` in the matching slot. It rejects saves during dialogue, inventory use or pause and checks that the hero is alive and conscious.
+- Check the available slots before loading or saving. Gothic I supports slots 1–15 and Gothic II supports 1–20. Loading restores the saved playtime.
+- These commands extend protocol 1. Use `@sefaris/gothic-e2e-tests` 0.1.6 or later for the new APIs.
+
+## [0.1.1-build.7](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.7) — 2026-12-23
+
+- Document which runner versions match each bridge build through build 6. The DLL behavior and protocol are unchanged from build 6.
+
 ## [0.1.1-build.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.6) — 2026-12-23
 
 - Support `startvideo STEM FPS audio` for stereo AAC from the game process tree. Windowed recordings with audio use real-time pacing at 60 or 40 fps.

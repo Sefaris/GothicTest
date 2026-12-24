@@ -47,6 +47,12 @@ Command parse(const std::string& line) {
         return {Action::Walk, {}, number(third, 30, 1000), coord(arg), coord(count)};
     }
     if (input >> extra) throw std::invalid_argument("Too many arguments");
+    if (op == "menu") {
+        if (arg == "advance") return {Action::Menu, arg, number(count, 1, 300)};
+        if (count.empty() && (arg == "open" || arg == "pause" || arg == "UP" || arg == "DOWN" || arg == "ENTER" || arg == "ESC"))
+            return {Action::Menu, arg, 2};
+        throw std::invalid_argument("Expected menu open|pause|UP|DOWN|ENTER|ESC|advance FRAMES");
+    }
     if (op == "waituntil")
         return {Action::WaitUntil, {}, number(arg, 0, 23) * 60 + number(count, 0, 59)};
     if (op == "goto") {
@@ -75,6 +81,7 @@ Command parse(const std::string& line) {
         return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
     }
     if (!count.empty()) throw std::invalid_argument("Unexpected argument");
+    if (op == "save") return {Action::Save, {}, number(arg, 1, 20)};
     if (op == "load") return {Action::Load, {}, number(arg, 1, 20)};
     if (op == "advance") return {Action::Advance, {}, number(arg, 1, 300)};
     if (op == "journal") {
@@ -82,7 +89,7 @@ Command parse(const std::string& line) {
         return {Action::Journal, arg};
     }
     static const struct { const char* name; Action action; } named[] = {
-        {"npc",Action::Npc}, {"item",Action::Item}, {"global",Action::Global},
+        {"vob",Action::Vob}, {"npc",Action::Npc}, {"item",Action::Item}, {"global",Action::Global},
         {"distance",Action::Distance}, {"talk",Action::Talk},
         {"choose",Action::Choose}, {"knows",Action::Knows}, {"offers",Action::Offers},
         {"equip",Action::Equip}, {"simulatekill",Action::SimulateKill},

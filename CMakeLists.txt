@@ -29,7 +29,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
     include(cmake/Notices.cmake)
     set(adapter_sources
         src/Plugin.cpp src/Engine.hpp
-        src/Session.cpp src/Session.hpp src/Playback.hpp
+        src/Session.cpp src/Session.hpp src/Playback.hpp src/TitleMenu.cpp
         src/Inspect.cpp src/Inspect.hpp src/GameEncoding.hpp
         src/Capture.cpp src/Capture.hpp
         src/Input.cpp src/Input.hpp

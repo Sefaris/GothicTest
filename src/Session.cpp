@@ -27,6 +27,18 @@ public:
     FixedStep& operator=(const FixedStep&) = delete;
 };
 
+oCSavegameInfo* slotInfo(CGameManager& manager, int slot) {
+    auto* saves = manager.savegameManager;
+    if (!saves) throw std::runtime_error("Save manager unavailable");
+    // Slot zero is the quicksave. Gothic I may expose fewer slots than Gothic II.
+    const int count = saves->infoList.GetNumInList();
+    if (slot < 1 || slot >= count)
+        throw std::invalid_argument("Save slot unavailable in this game. Last slot: " + std::to_string(count - 1));
+    auto* entry = saves->GetSavegame(slot);
+    if (!entry || entry->m_SlotNr != slot) throw std::runtime_error("Save slot unavailable");
+    return entry;
+}
+
 void silenceGame() {
     if (zsound) zsound->SetMasterVolume(0.0f);
     if (zmusic) zmusic->SetVolume(0.0f);
@@ -45,6 +57,10 @@ struct TestViews {
 
 bool Session::serve(Channel& channel) {
     TestViews views;
+    struct MenuCleanup {
+        Session& session;
+        ~MenuCleanup() { session.closeMenus(); }
+    } cleanup{*this};
     char multiplier[2]{};
     if (GetEnvironmentVariableA("GOTHIC_TEST_SPEED", multiplier, 2) == 1)
         timeMultiplier_ = timeMultiplier(multiplier[0]);
@@ -76,6 +92,7 @@ bool Session::serve(Channel& channel) {
             if (command.action == Action::Play) {
                 if (!visible_ || !loaded_ || !ogame || !player)
                     throw std::runtime_error("Play requires a loaded game window");
+                if (pausedMenu_) closeMenus();
                 if (!SetEnvironmentVariableA("GOTHIC_TEST_SESSION", nullptr))
                     throw std::runtime_error("Could not release game session");
                 manager_.gameIdle = manager_.dontStartGame = 0;
@@ -100,6 +117,7 @@ bool Session::serve(Channel& channel) {
 }
 
 void Session::advance(int count) {
+    beforePause_.reset();
     // Pace the rendered frames, never the loading screen or a paused debugger.
     // Start a new clock per command so Next cannot cause a catch-up burst.
     const bool live = visible_ && loaded_;
@@ -133,13 +151,17 @@ void Session::advance(int count) {
 
 void Session::load(int slot) {
     const bool fresh = slot == 0;
+    int playTime = 0;
     if (!fresh) {
-        auto entry = manager_.savegameManager->GetSavegame(slot);
-        if (!entry || !entry->DoesSavegameExist()) throw std::invalid_argument("Empty save slot");
+        auto* entry = slotInfo(manager_, slot);
+        if (!entry->DoesSavegameExist()) throw std::invalid_argument("Empty save slot");
+        playTime = entry->m_PlayTimeSeconds;
     }
     loaded_ = false;
-    manager_.gameSession->SetShowPlayerStatus(0);
-    manager_.PreMenu();
+    if (menus_.empty()) {
+        manager_.gameSession->SetShowPlayerStatus(0);
+        manager_.PreMenu();
+    } else closeMenus();
     if (fresh) {
         if (!zgameoptions) throw std::runtime_error("No game profile loaded");
 #ifdef GOTHICTEST_G1
@@ -158,6 +180,9 @@ void Session::load(int slot) {
     if (!player || !ogame || !ogame->GetGameWorld()) throw std::runtime_error("Load failed");
     manager_.introActive = 0;
     manager_.PostMenu(zSTRING(fresh ? "NEW_GAME" : "SAVEGAME_LOAD"));
+    // The test loop skips the main loop's initial playtime tick.
+    manager_.GetPlaytimeSeconds();
+    manager_.playTime = playTime;
     ogame->UpdateViewSettings();
     oCInformationManager::GetInformationManager().UpdateViewSettings();
     // We replace the main menu loop. Its startup view otherwise stays on
@@ -185,6 +210,24 @@ void Session::load(int slot) {
     loaded_ = true;
 }
 
+void Session::save(int slot) {
+    if (inDialogue() || player->inventory2.IsOpen() || player->IsDead() ||
+        player->IsUnconscious() || ogame->inLoadSaveGame || ogame->IsOnPause())
+        throw std::runtime_error("Save requires a living hero outside menus and dialogue");
+
+    auto* entry = slotInfo(manager_, slot);
+    const zSTRING title(zSTRING("GothicTest slot ") + zSTRING(slot));
+    if (entry->DoesSavegameExist() && !(entry->m_Name == title))
+        throw std::runtime_error("Slot contains a non-test save. Choose an empty slot");
+
+    entry->m_Name = title;
+    manager_.Write_Savegame(slot);
+    // The engine replaces slot information during a save. Reacquire it before checking.
+    auto* saved = slotInfo(manager_, slot);
+    if (!saved->DoesSavegameExist() || !(saved->m_Name == title))
+        throw std::runtime_error("Save failed");
+}
+
 Reply Session::run(const Command& command) {
     if (command.action == Action::StartVideo) {
         if (video_) throw std::runtime_error("Video recording already active");
@@ -198,14 +241,19 @@ Reply Session::run(const Command& command) {
         auto recording = std::move(video_);
         return {recording->finish()};
     }
+    if (command.action == Action::Menu) return menu(command);
+    if (pausedMenu_ && command.action != Action::Shot)
+        throw std::runtime_error("Press ESC to resume gameplay first");
     if (command.action == Action::NewGame) load(0);
     if (command.action == Action::Load) load(command.number);
-    if (!loaded_ || !ogame || !player || !ogame->GetGameWorld())
+    if ((command.action != Action::Shot || menus_.empty()) &&
+        (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::Save: save(command.number); break;
     case Action::Shot: {
         if (!capture_) throw std::runtime_error("Screenshots disabled for this run");
-        auto frame = capture();
+        auto frame = beforePause_ && !pausedMenu_ ? *beforePause_ : capture();
         return {"{\"width\":" + std::to_string(frame.width) + ",\"height\":" +
                 std::to_string(frame.height) + "}", std::move(frame.pixels)};
     }

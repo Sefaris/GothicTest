@@ -12,7 +12,7 @@
 #define GT_VERSION Engine_G2A
 #endif
 
-namespace GT_API { class CGameManager; }
+namespace GT_API { class CGameManager; class zCMenu; }
 
 namespace gothicTest::GT_VARIANT {
 struct HookAddresses {
