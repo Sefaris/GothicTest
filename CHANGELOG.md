@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.1-build.8 — 2026-12-24
+## 0.1.2-build.9 — 2026-12-24
+
+- Select the requested slot in the load menu before loading a save. Mods that use LeGo can now find their data for that slot instead of looking in the quicksave.
+- Allow up to 60 seconds for world entry. The old 3,000-frame limit could expire before Gothic II finished loading at high frame rates.
+- Request BGRA pixels from the engine when capturing frames outside Direct3D 11. This fixes black screenshots with DirectDraw and Vulkan under Wine. On a hidden Windows desktop, system DirectDraw can still return a solid color. Use GD3D11 for headless capture on Windows.
+- These fixes also apply to [Linux runs through Wine](https://github.com/Sefaris/gothic-e2e-tests/pull/1) with runner 0.1.7. Protocol 1 is unchanged. See [PR #1](https://github.com/Sefaris/GothicTest/pull/1).
+
+## [0.1.1-build.8](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.8) — 2026-12-24
 
 - Open the native title screen with `menu open` or pause a loaded game with `menu pause`. Navigate submenus, render menu frames and take screenshots. ESC restores the parent selection or resumes gameplay at the pause menu root.
 - Read the menu symbol, selected item and localized label. When the menu has a world and an actor, the reply includes the world, actor, armor and position.
