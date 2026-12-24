@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.6) — 2026-12-24
+
+- Record title menus, pause menus and the journal in MP4 clips, even with screenshots disabled. After `menu open`, recording `menu advance 160` at 40 fps produces 160 frames in four seconds. This works with runner 0.1.9 and keeps the paused world's clock unchanged.
+
 ## [0.1.5](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.5) — 2026-12-24
 
 - Hold several keys and their mapped actions on the same frames, e.g. `key CTRL+UP 6`. Runner 0.1.9 exposes combinations through `game.press()` and `game.keyboard.press()`. Single keys still use the same command.

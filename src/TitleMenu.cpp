@@ -2,11 +2,12 @@
 #include "Capture.hpp"
 #include "Channel.hpp"
 #include "Dialogue.hpp"
-#include "DxCapture.hpp"
 #include "Inspect.hpp"
 #include "Input.hpp"
+#include <chrono>
 #include <optional>
 #include <stdexcept>
+#include <thread>
 #include <ZenGin/zGothicAPI.h>
 
 namespace gothicTest::GT_VARIANT {
@@ -158,11 +159,22 @@ Reply Session::menu(const Command& command) {
     // Let background scenes see held arrows during the render, as in normal play.
     std::optional<KeyHold> key;
     if (!journal_ && (command.name == "UP" || command.name == "DOWN")) key.emplace(keyCode(command.name));
+    // Menu commands count actual renders. Leave the gameplay clock untouched,
+    // including any fractional render carried over at 60 fps.
     const int frames = command.number;
+    auto* const recording = video_.get();
+    const bool paceMenu = recording && !recording->hasAudio();
+    auto deadline = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; ++i) {
         if (visible_ && !pumpMessages()) throw std::runtime_error("Session lost");
-        FrameCapture frame(capture_ && i == frames - 1);
-        menus_.back().screen->Render();
+        renderFrame(capture_ && i == frames - 1, recording, [this] {
+            menus_.back().screen->Render();
+        });
+        // Native menu animations follow wall time. Audio already paces its own frames.
+        if (paceMenu) {
+            deadline += frameInterval(1, recording->clock.fps);
+            std::this_thread::sleep_until(deadline);
+        }
     }
     return inspectMenu(journal_ ? journal_->m_pLogMenu : nullptr, journalFocus_);
 }

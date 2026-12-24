@@ -129,10 +129,10 @@ void Session::advance(int count) {
     const bool live = visible_ && loaded_;
     std::optional<FixedStep> time;
     auto deadline = std::chrono::steady_clock::now();
-    const bool recording = loaded_ && video_;
-    const bool audio = recording && video_->hasAudio();
-    const int fps = recording ? video_->clock.fps : 40;
-    const int renders = recording ? video_->clock.renders(count) : count;
+    auto* const recording = loaded_ ? video_.get() : nullptr;
+    const bool audio = recording && recording->hasAudio();
+    const int fps = recording ? recording->clock.fps : 40;
+    const int renders = recording ? recording->clock.renders(count) : count;
     if (loaded_ && ogame)
         time.emplace(ogame->timeStep, (skippingSpeech() ? 1.6f : 1.f) / fps);
     for (int i = 0; i < renders; ++i) {
@@ -141,12 +141,11 @@ void Session::advance(int count) {
             throw std::runtime_error("Session lost");
         if (loaded_ && ogame->IsOnPause()) ogame->Unpause();
         if (skippingSpeech()) alignDialogueTurn();
-        FrameCapture frame(recording || (capture_ && i == renders - 1));
-        if (audio) video_->beginFrame();
-        ogame->Render();
-        ogame->RenderBlit();
-        KeyHold::endFrame();
-        if (recording) video_->write(capture());
+        renderFrame(capture_ && i == renders - 1, recording, [] {
+            ogame->Render();
+            ogame->RenderBlit();
+            KeyHold::endFrame();
+        });
         // Audio capture paces the renderer from the game's real-time mix.
         if (live && !audio) {
             deadline += frameInterval(timeMultiplier_, fps);

@@ -67,7 +67,7 @@ GameAudio::~GameAudio() {
 }
 
 void GameAudio::beginFrame() {
-    // Start only on gameplay. Discard old mixer output after a load, a debug
+    // Start on the first recorded render. Discard old mixer output after a load, a debug
     // pause or a render stall rather than letting it drift behind the video.
     const auto now = Clock::now();
     if (deadline_ != Clock::time_point{}) {

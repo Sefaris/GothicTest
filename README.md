@@ -43,6 +43,8 @@ With GothicTest 0.1.5 and runner 0.1.9 or later, press several keys on the same 
 
 The optional [MP4 recorder](docs/protocol.md#video-recording) requires a runner with `game.startVideo()` and Windows Media Foundation with the H.264 encoder. Media components load on the first recording request. Capture uses the game's own frame buffer in windowed and headless sessions. Clips are silent by default. In windowed runs on Windows build 20348 or later, `game.startVideo('Walk', { audio: true })` adds stereo AAC from the game's process tree.
 
+GothicTest 0.1.6 adds recording for title and pause menus and the journal. For a four-second title clip, call `await game.menu.open()` in a fresh session, then `await game.startVideo('Menu', { fps: 40 })`, `await game.menu.advance(160)` and `await game.stopVideo()`. This works with runner 0.1.9, including when PNG screenshots are disabled.
+
 ## Run a first test
 
 From a project with the runner installed, run `npx gothic-test init` and open `npm run tests:studio`. In **Settings**, choose the game edition, test folder and INI profile. Verify the checks for Union and the bridge. Save the settings.

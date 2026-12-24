@@ -30,7 +30,7 @@ A menu command never executes a terminal action such as loading, quitting or pla
 
 A menu rendered over an active world may include a `scene` object with `world`, `actor`, nullable `armor` and world coordinates `x`, `y`, `z`. The actor is the player or, in a title world without a player, its sole NPC. UP and DOWN also hold their key during the render so tests can detect movement in the background.
 
-Returning from a submenu restores the previous selection in its parent. Menu renders support screenshots. After resuming, `shot` returns the last gameplay frame from before the pause until the next gameplay render. MP4 recording begins with gameplay frames after the world loads.
+Returning from a submenu restores the previous selection in its parent. Menu renders support both screenshots and [MP4 recording](#video-recording). After resuming, `shot` returns the last gameplay frame from before the pause until the next gameplay render.
 
 ## Process settings
 
@@ -84,13 +84,24 @@ World actions return a state snapshot unless another reply is specified. Queries
 
 These commands extend protocol 1. The greeting, framing and existing commands remain compatible with older clients. Earlier DLLs return an unknown command error on `startvideo`. The bridge adds `.mp4` to a 1–96 character stem starting with a digit and containing only ASCII letters, digits, underscores and hyphens. The client supplies the directory through the environment and the bridge rejects existing files.
 
-Capture can be armed before a load. It records only subsequent gameplay renders, including those inside a single command. Waiting at a breakpoint, reading state and loading a world produce no frames. Send at least one command that advances gameplay, then `stopvideo` before reusing the process, handing off control or quitting. A second start, a stop without a start and an empty clip return errors.
+You can start recording before loading a world. The bridge records every subsequent gameplay and menu render, including those inside a single command. Breakpoints, state queries, screenshots and world loading add no frames. Render at least once and send `stopvideo` before reusing the process, handing off control or quitting. A second start, a stop without a start and an empty clip return errors.
+
+To record exactly four seconds of the title menu, open it before starting the clip.
+
+```text
+menu open
+startvideo 1-002-Menu 40
+menu advance 160
+stopvideo
+```
+
+Expect 160 frames at 40 fps, even with PNG capture disabled. In the title menu, pause menu and journal, `menu advance N` always records N frames at the selected rate. Opening or navigating a menu during a recording also contributes the frames it renders. Menu frames leave the gameplay counter and fractional render remainder unchanged. GothicTest 0.1.5 and earlier omit menu frames.
 
 The simulation counter and command durations use 40 logical ticks per second of ordinary gameplay. At 60 fps the adapter runs three shorter engine steps every two ticks, keeping the fractional remainder across commands. At 40 fps it uses the standard step. Dialogue skipping still accelerates speech. The writer timestamps every render independently of wall time, so headless speed and visible playback multipliers do not set the MP4 rate.
 
 For `startvideo 1-001-Walk 60 audio`, the bridge uses [WASAPI process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/) for the current process tree on Windows build 20348 or later. Unsupported capture and headless requests fail explicitly. There is no system audio fallback. Older video-only bridges reject the extra argument. Omit it for silent clips.
 
-Capture starts on the first gameplay render. The game mix paces the clip at normal speed, overriding the window multiplier until stop. Each render consumes 800 stereo PCM frames at 60 fps or 1,200 at 40 fps. Both MP4 tracks use the same timestamps. AAC encoding uses 48 kHz and 192 kb/s. The bridge drops stale mixer output after a long pause or stall. Use full dialogue playback and a resolution that can be encoded in real time.
+Audio capture starts on the first recorded gameplay or menu render. The game mix paces the clip at normal speed, overriding the window multiplier until stop. Each render consumes 800 stereo PCM frames at 60 fps or 1,200 at 40 fps. Both MP4 tracks use the same timestamps. AAC encoding uses 48 kHz and 192 kb/s. The bridge drops stale mixer output after a long pause or stall. Use full dialogue playback and a resolution that can be encoded in real time.
 
 ### Merchant windows
 

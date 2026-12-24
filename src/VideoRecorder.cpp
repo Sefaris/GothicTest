@@ -177,7 +177,7 @@ void VideoRecorder::write(const Frame& frame) {
 
 std::string VideoRecorder::finish() {
     auto& w = *writer_;
-    if (!w.frames) throw std::runtime_error("Video has no frames. Advance the game before stopVideo()");
+    if (!w.frames) throw std::runtime_error("Video has no frames. Advance the game or menu before stopVideo()");
     check(w.sink->Finalize(), "Cannot finalize MP4");
     w.complete = true;
     return "{\"frames\":" + std::to_string(w.frames) + ",\"width\":" + std::to_string(w.size.width) +
