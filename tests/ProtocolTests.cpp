@@ -55,7 +55,13 @@ int main() {
         parse("request ITEM 1").name != "ITEM" || parse("offer ORE 12").number != 12 ||
         parse("stock").action != Action::TradeStock || parse("accepttrade").action != Action::TradeAccept ||
         parse("resettrade").action != Action::TradeReset || parse("closetrade").action != Action::TradeClose) return 9;
+    if (parse("menu pause").name != "pause" || parse("menu open").action != Action::Menu || parse("menu DOWN").name != "DOWN" ||
+        parse("menu advance 300").number != 300 || parse("menu ESC").action != Action::Menu ||
+        parse("menu ENTER").name != "ENTER" || parse("menu UP").name != "UP") return 20;
+    if (parse("save 1").action != Action::Save || parse("save 1").number != 1 ||
+        parse("save 20").number != 20) return 21;
     if (parse("newgame").action != Action::NewGame || parse("load 20").number != 20 || parse("advance 1").action != Action::Advance ||
+        parse("vob FLAG_01").action != Action::Vob || parse("vob FLAG_01").name != "FLAG_01" ||
         parse("npc PC_HERO").name != "PC_HERO" || parse("key SPACE 2").number != 2 ||
         parse("give ITMI_GOLD 100").number != 100 || parse("walk CITY 120").action != Action::Walk ||
         parse("talk NPC_1").action != Action::Talk || parse("choose DIA_A").action != Action::Choose ||
@@ -72,7 +78,8 @@ int main() {
         parse("distance WP").action != Action::Distance || parse("skip").action != Action::Skip ||
         parse("place -4 5 6").x != -4 || parse("move 10 -20 40").z != -20 ||
         quote("a\"\r\\") != "\"a\\\"\\u000d\\\\\"") return 1;
-    for (auto input : {"", "stock 1", "offer ORE 0", "request ITEM -1", "buy X 10001", "sell A.B 1", "accepttrade X", "newgame 1", "load", "load 0", "load 21", "load -1", "load 1x", "key X 301",
+    for (auto input : {"", "stock 1", "offer ORE 0", "request ITEM -1", "buy X 10001", "sell A.B 1", "accepttrade X", "menu", "menu open 1", "menu pause 1", "menu SPACE", "menu advance 0", "menu advance 301", "newgame 1", "load", "load 0", "load 21", "load -1", "load 1x", "key X 301",
+                       "save", "save 0", "save 21", "save -1", "save 2x", "save 1 2",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
                        "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",
                        "startvideo 1-x 61", "startvideo CON 60", "stopvideo x",
@@ -82,7 +89,7 @@ int main() {
                        "offers", "offers DIA_A extra", "journal A.B", "journal A B",
                        "play 1", "setglobal FOO", "setglobal A.B 1", "setglobal X 2147483648", "setglobal X 0 1",
                        "equip", "equip SWORD 1", "waituntil 24 0", "waituntil 1", "waituntil 0 60", "simulatekill A.B",
-                       "goto WP 0", "goto WP 301", "simulatehit", "take HERB 3", "loot A.B", "useitem", "usemob X Y",
+                       "goto WP 0", "goto WP 301", "simulatehit", "take HERB 3", "loot A.B", "useitem", "usemob X Y", "vob", "vob A B", "vob BAD.NAME",
                        "place 1 2", "place 1 2 3 4", "move 0 0 -1", "place 0 NaN 0"}) {
         try { parse(input); return 2; } catch (const std::invalid_argument&) {}
     }

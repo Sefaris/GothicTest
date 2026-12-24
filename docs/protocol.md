@@ -12,6 +12,16 @@ The bridge runs inside the game. A client starts a fresh process, connects to it
 
 Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect the session. Do not retry a partially executed scenario blindly. In particular, inventory transfers and world mutations may have already happened.
 
+## Title menu
+
+After a successful world load, use `menu pause` from gameplay to open the native in-game menu. Menu navigation and `shot` remain available. World commands require resuming first. At the root, `menu ESC` resumes the existing session and returns an empty name and null item and label. ESC in a submenu returns to its parent as usual. The simulation frame counter stays unchanged during navigation.
+
+Before the first world command, `menu open` renders the native MENU_MAIN. Use `menu UP`, `menu DOWN`, `menu ENTER` (scripted submenu or Back), `menu ESC` (parent) or `menu advance N` (1–300 rendered frames). Replies contain the menu symbol `name`, selected symbol `item` and localized `label`. The latter two can be null. `shot` now works here as well. A menu command never executes a terminal action such as loading, quitting or playing an intro. Use `newgame` or `load SLOT` to leave the menu and enter the world. `quit` closes the test without loading a world. Existing clients can still start directly with a world command.
+
+A menu rendered over an active world may include a `scene` object with `world`, `actor`, nullable `armor` and world coordinates `x`, `y`, `z`. The actor is the player or, in a title world without a player, its sole NPC. UP and DOWN also hold their key during the render so tests can detect movement in the background.
+
+Returning from a submenu restores the previous selection in its parent. Menu renders support screenshots. After resuming, `shot` returns the last gameplay frame from before the pause until the next gameplay render. MP4 recording begins with gameplay frames after the world loads.
+
 ## Process settings
 
 | Variable | Effect |
@@ -31,7 +41,8 @@ World actions return a state snapshot unless another reply is specified. Queries
 | Command | Result or behavior |
 | --- | --- |
 | `newgame` | Read the initial world from the active profile and start a fresh session. |
-| `load SLOT` | Load an existing save in slot 1–20. Both load operations reset the frame counter. |
+| `save SLOT` | Save the loaded game to slot 1–15 (Gothic I) or 1–20 (Gothic II) and return the current state without resetting the frame counter. Requires a living, conscious hero outside dialogue, inventory and pause. Only empty slots and saves titled `GothicTest slot N` for that slot can be written. |
+| `load SLOT` | Load an existing save in slot 1–15 (Gothic I) or 1–20 (Gothic II). Both load operations reset the frame counter. |
 | `state` | Read the latest state without rendering another frame. |
 | `advance N` | Render 1–300 frames. |
 | `key KEY N` | Hold the key for 1–300 frames, then render the release. Bindings are profile dependent. |
@@ -40,6 +51,7 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `walk WP R`, `move X Z R` | Walk toward a point on the horizontal plane. Radius 30–1000. Coordinates range from −1000000 to 1000000. |
 | `distance WP` | Number. Horizontal distance in world units. |
 | `waituntil H M` | Set the in-game time. Earlier times advance to the next day. |
+| `vob NAME` | First named world object or `null` if missing. Returns `visual` (engine name or `null`), `showVisual` (bool), `animation` and fractional `frame` for the first morph channel (both `null` without a channel). Offscreen animations may pause. Lookup uses the identifier syntax and never advances time. |
 | `npc ID` | Array of matching character snapshots. Check the active flag before using a position. |
 | `item ID`, `give ID N` | Read the hero's item count or grant 1–10000 units directly. |
 | `equip ID` | Equip an owned melee weapon or armor if the hero meets the requirements. |

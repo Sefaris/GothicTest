@@ -30,6 +30,27 @@ std::string text(zSTRING value) {
     return quote(utf8);
 }
 
+// Resolve on every query. Neither a VOB nor a morph channel survives a world load.
+void inspectVob(std::ostream& out, const std::string& name) {
+    auto* vob = ogame->GetWorld()->SearchVobByName(zSTRING(name.c_str()));
+    if (!vob) {
+        out << "null";
+        return;
+    }
+    auto* visual = vob->GetVisual();
+    auto* morph = visual ? visual->CastTo<zCMorphMesh>() : nullptr;
+    auto* channel = morph && morph->aniChannels.GetNumInList() ? morph->aniChannels[0] : nullptr;
+    out << "{\"visual\":" << (visual ? text(visual->GetVisualName()) : "null")
+        << ",\"showVisual\":" << bool(vob->showVisual);
+    if (channel && channel->ani) {
+        out << ",\"animation\":" << text(channel->ani->aniName)
+            << ",\"frame\":" << channel->actFrame;
+    } else {
+        out << ",\"animation\":null,\"frame\":null";
+    }
+    out << '}';
+}
+
 void journal(std::ostream& out, const std::string& symbol) {
     zSTRING requested;
     if (!symbol.empty()) {
@@ -155,11 +176,42 @@ void state(std::ostream& out, int frame) {
 
 } // namespace
 
+Reply inspectMenu() {
+    auto* active = zCMenu::GetActive();
+    if (!active) throw std::runtime_error("No active menu");
+    std::string scene;
+    auto* world = ogame ? ogame->GetGameWorld() : nullptr;
+    auto* actor = player;
+    // A title world can have a single NPC without an active player. Do not
+    // guess which one the camera follows if the scene has several actors.
+    if (world && !actor && !zCMenu::inGameMenu && world->voblist_npcs) {
+        const auto* first = world->voblist_npcs->next;
+        if (first && !first->next) actor = first->data;
+    }
+    if (world && actor && actor->GetHomeWorld() == world) {
+        const auto p = actor->GetPositionWorld();
+        auto* armor = actor->GetEquippedArmor();
+        std::ostringstream data;
+        data.precision(9);
+        data << ",\"scene\":{\"world\":" << text(world->worldName)
+             << ",\"actor\":" << text(actor->GetInstanceName())
+             << ",\"armor\":" << (armor ? text(armor->GetInstanceName()) : "null")
+             << ",\"x\":" << p.n[0] << ",\"y\":" << p.n[1] << ",\"z\":" << p.n[2] << "}";
+        scene = data.str();
+    }
+    auto* item = active->GetActiveItem();
+    return {"{\"name\":" + text(active->GetName()) +
+        ",\"item\":" + (item ? text(item->GetName()) : "null") +
+        ",\"label\":" + (item ? text(item->GetText(0)) : "null") + scene + "}"};
+}
+
 Reply inspect(const Command& command, int frame) {
     std::ostringstream out;
     out << std::boolalpha;
     out.precision(9);
-    if (command.action == Action::Journal) {
+    if (command.action == Action::Vob) {
+        inspectVob(out, command.name);
+    } else if (command.action == Action::Journal) {
         journal(out, command.name);
     } else if (command.action == Action::State) {
         state(out, frame);

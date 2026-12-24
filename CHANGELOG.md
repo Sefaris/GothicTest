@@ -1,10 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.1.2-build.9 — 2026-12-24
 
-- Load saves of mods built with LeGo. Their scripts read the slot from the load menu, looked for a quicksave instead and stopped the hidden game on an error message.
-- Wait up to 60 seconds for the world after loading instead of 3000 frames. Gothic II needs 2.5 seconds, so a computer that renders more than 1200 frames per second always failed with "World entry timed out".
-- Fix black screenshots and videos of renderers that do not use Direct3D 11, for example DirectDraw or Vulkan. The bridge asked the engine for ARGB instead of the BGRA pixels that the protocol promises.
+- Select the requested slot in the load menu before loading a save. Mods that use LeGo can now find their data for that slot instead of looking in the quicksave.
+- Allow up to 60 seconds for world entry. The old 3,000-frame limit could expire before Gothic II finished loading at high frame rates.
+- Request BGRA pixels from the engine when capturing frames outside Direct3D 11. This fixes black screenshots with DirectDraw and Vulkan renderers.
+- These fixes also apply to [Linux runs through Wine](https://github.com/Sefaris/gothic-e2e-tests/pull/1) with runner 0.1.7. Protocol 1 is unchanged. See [PR #1](https://github.com/Sefaris/GothicTest/pull/1).
+
+## [0.1.1-build.8](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.8) — 2026-12-24
+
+- Open the native title screen with `menu open` or pause a loaded game with `menu pause`. Navigate submenus, render menu frames and take screenshots. ESC restores the parent selection or resumes gameplay at the pause menu root.
+- Read the menu symbol, selected item and localized label. When the menu has a world and an actor, the reply includes the world, actor, armor and position.
+- Inspect the first named world object with `vob NAME` without advancing time. Read its visual, visibility flag and first morph channel's animation and frame. A missing object returns `null`.
+- Save a checkpoint with `save SLOT` without resetting the frame counter. The bridge accepts empty slots and saves titled `GothicTest slot N` in the matching slot. It rejects saves during dialogue, inventory use or pause and checks that the hero is alive and conscious.
+- Check the available slots before loading or saving. Gothic I supports slots 1–15 and Gothic II supports 1–20. Loading restores the saved playtime.
+- These commands extend protocol 1. Use `@sefaris/gothic-e2e-tests` 0.1.6 or later for the new APIs.
+
+## [0.1.1-build.7](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.7) — 2026-12-23
+
+- Document which runner versions match each bridge build through build 6. The DLL behavior and protocol are unchanged from build 6.
 
 ## [0.1.1-build.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.1-build.6) — 2026-12-23
 

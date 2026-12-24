@@ -63,6 +63,10 @@ describe('New game', () => {
 
 Run it with `npm run tests:run -- --headless --screenshots manual`. The bridge waits for a runner session before taking control. Only a visible, loaded game can be handed back to the player. The test runner does not create a save automatically.
 
+With GothicTest 0.1.1-build.8 and runner 0.1.6 or later, use `await game.menu.open()` before loading a world or `await game.menu.pause()` during gameplay to [inspect a menu](docs/protocol.md#title-menu) and take screenshots. In a loaded world, `await game.vob(name).value()` reads a named object's visual and morph animation.
+
+Use `await game.saveSlot(10)` to write a checkpoint to disk. Reserve an empty slot on your test copy. The bridge only replaces saves titled `GothicTest slot N` in the matching slot.
+
 ## Troubleshooting
 
 For Gothic II, `game.newGame()` requires `World` with a capital W in the profile's `[SETTINGS]` section. Use the same profile as the game's main menu. A lowercase `world` can leave the menu loading the default world while older bridges load the mod. Update the test DLL and restore the original profile if you used that workaround.

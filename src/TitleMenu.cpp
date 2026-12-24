@@ -1,0 +1,127 @@
+#include "Session.hpp"
+#include "Capture.hpp"
+#include "Channel.hpp"
+#include "Dialogue.hpp"
+#include "DxCapture.hpp"
+#include "Inspect.hpp"
+#include "Input.hpp"
+#include <optional>
+#include <stdexcept>
+#include <ZenGin/zGothicAPI.h>
+
+namespace gothicTest::GT_VARIANT {
+using namespace GT_API;
+
+void Session::leaveMenu() {
+    auto* menu = menus_.back().screen;
+    menus_.pop_back();
+    const bool exclusive = (menu->flags & MN_EXCLUSIVE) != 0;
+    menu->Leave();
+    zCMenu::activeList.RemoveOrder(menu);
+    menu->Release();
+    if (!menus_.empty() && exclusive) {
+        // ScreenInit rebuilds the items and selects the default. Never keep
+        // an item pointer across ScreenDone and ScreenInit.
+        const auto& parent = menus_.back();
+        parent.screen->ScreenInit();
+        auto& items = parent.screen->m_listItems;
+        if (parent.selection >= 0 && parent.selection < items.GetNumInList())
+            parent.screen->SetActiveItem(items[parent.selection]);
+    }
+}
+
+void Session::closeMenus() {
+    while (!menus_.empty()) leaveMenu();
+    if (pausedMenu_) {
+        pausedMenu_ = false;
+        zCMenu::inGameMenu = previousMenuMode_;
+        manager_.PostMenu(zSTRING(""));
+        ogame->SetShowPlayerStatus(previousHud_);
+        if (ogame->IsOnPause()) ogame->Unpause();
+    }
+}
+
+Reply Session::menu(const Command& command) {
+    constexpr std::size_t maxDepth = 16;
+    auto enter = [&](const zSTRING& name) {
+        if (menus_.size() >= maxDepth) throw std::runtime_error("Menu nesting limit reached");
+        auto* next = zCMenu::Create(name);
+        if (!next) throw std::runtime_error("Menu unavailable");
+        // Match HandleSelAction: only exclusive children replace the parent's views.
+        if (!menus_.empty() && (next->flags & MN_EXCLUSIVE)) {
+            auto& parent = menus_.back();
+            parent.selection = parent.screen->m_mainSel;
+            parent.screen->ScreenDone();
+        }
+        menus_.push_back({next});
+        // Step the engine's Run loop on demand, leaving the pipe responsive.
+        zCMenu::activeList.InsertEnd(next);
+        next->Activate();
+        next->Enter();
+    };
+    if (command.name == "pause") {
+        if (!menus_.empty()) throw std::runtime_error("Menu already open");
+        if (!loaded_ || !ogame || !player || ogame->IsOnPause() || ogame->inLoadSaveGame ||
+            inDialogue() || player->inventory2.IsOpen())
+            throw std::runtime_error("Pause requires active gameplay outside dialogue and inventory");
+        // The menu replaces the front buffer. Resuming must not tick the game just
+        // to redraw it. Reuse this frame across repeated pauses on the same tick.
+        if (capture_ && !beforePause_) beforePause_ = capture();
+        menus_.reserve(maxDepth);
+        previousHud_ = ogame->GetShowPlayerStatus();
+        previousMenuMode_ = zCMenu::inGameMenu;
+        ogame->SetShowPlayerStatus(0);
+        ogame->Pause();
+        manager_.PreMenu();
+        zCMenu::inGameMenu = 1;
+        pausedMenu_ = true;
+        try {
+            enter(zSTRING("MENU_MAIN"));
+        } catch (...) {
+            closeMenus();
+            throw;
+        }
+    } else if (command.name == "open") {
+        if (loaded_) throw std::runtime_error("Start menu requires a fresh session");
+        if (!menus_.empty()) throw std::runtime_error("Menu already open");
+        menus_.reserve(maxDepth);
+        manager_.gameSession->SetShowPlayerStatus(0);
+        manager_.PreMenu();
+        if (manager_.initScreen) manager_.InitScreen_Close();
+        zCMenu::inGameMenu = 0;
+        enter(zSTRING("MENU_MAIN"));
+    } else {
+        if (menus_.empty()) throw std::runtime_error("Open the main menu first");
+        auto* current = menus_.back().screen;
+        if (command.name == "UP") current->PreviousOption();
+        if (command.name == "DOWN") current->NextOption();
+        if (command.name == "ESC") {
+            if (menus_.size() == 1) {
+                if (!pausedMenu_) throw std::runtime_error("Already at main menu");
+                closeMenus();
+                return {R"({"name":"","item":null,"label":null})"};
+            }
+            leaveMenu();
+        }
+        if (command.name == "ENTER") {
+            auto* item = current->GetActiveItem();
+            if (!item) throw std::runtime_error("No active menu item");
+            const auto action = item->GetSelActionType(0);
+            if (action == SEL_ACTION_STARTMENU) enter(item->GetSelActionString(0));
+            else if (action == SEL_ACTION_BACK && menus_.size() > 1) leaveMenu();
+            else throw std::runtime_error("Only submenu navigation is supported. Use newgame or load for a world");
+        }
+    }
+    // Let background scenes see held arrows during the render, as in normal play.
+    std::optional<KeyHold> key;
+    if (command.name == "UP" || command.name == "DOWN") key.emplace(keyCode(command.name));
+    const int frames = command.number;
+    for (int i = 0; i < frames; ++i) {
+        if (visible_ && !pumpMessages()) throw std::runtime_error("Session lost");
+        FrameCapture frame(capture_ && i == frames - 1);
+        menus_.back().screen->Render();
+    }
+    return inspectMenu();
+}
+
+} // namespace gothicTest::GT_VARIANT
