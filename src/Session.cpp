@@ -1,4 +1,5 @@
 #include "Session.hpp"
+#include "ShutdownTrace.hpp"
 #include "Capture.hpp"
 #include "Channel.hpp"
 #include "DxCapture.hpp"
@@ -93,6 +94,7 @@ bool Session::serve(Channel& channel) {
                 // This session bypasses the menu's normal "Quit" command.
                 zoptions->WriteBool("INTERNAL", "gameAbnormalExit", 0, 0);
                 zoptions->Save("Gothic.ini");
+                traceShutdown();
                 channel.send({"true"});
                 return false;
             }

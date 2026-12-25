@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.7 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.8 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -50,6 +50,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
 
     add_library(GothicTest SHARED ${adapter_sources} $<TARGET_OBJECTS:GothicTestClassic>
         src/Channel.cpp src/Channel.hpp src/CommandBuffer.hpp
+        src/ShutdownTrace.cpp src/ShutdownTrace.hpp
         src/Protocol.cpp src/Protocol.hpp
         src/Frame.hpp src/VideoRecorder.cpp src/VideoRecorder.hpp
         src/GameAudio.cpp src/GameAudio.hpp src/AudioBuffer.hpp src/MediaError.hpp

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.8) — 2026-12-25
+
+Use [runner 0.1.11](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.11) or later for shutdown diagnostics.
+
+- Record the first access violation during shutdown on Windows. Include the x86 instruction address, module, access target and possible return addresses.
+- Let the headless desktop helper capture an optional minidump when the runner passes `--minidump`.
+
 ## [0.1.7](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.7) — 2026-12-25
 
 Use [runner 0.1.10](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.10) or later for the new protocol 1 commands and fields.

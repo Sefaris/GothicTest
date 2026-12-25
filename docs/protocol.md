@@ -12,6 +12,14 @@ The bridge runs inside the game. A client starts a fresh process, connects to it
 
 Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect the session. Do not retry a partially executed scenario blindly. In particular, inventory transfers and world mutations may have already happened.
 
+## Shutdown diagnostics
+
+The `true` reply to `quit` acknowledges the command before engine teardown. Wait separately for process exit. The protocol is unchanged. On Windows the runner may set `GOTHIC_TEST_FAULT` to an unused absolute path in the run folder. Only the terminal quit path arms the observer. It lets Windows continue normal exception dispatch.
+
+The first shutdown access violation writes a 4,764-byte little-endian record. Three DWORDs hold operation (0 read, 1 write, 8 execute), target address and thread ID. Nine locations follow, each containing the instruction address, module base (two DWORDs) and a zero-padded UTF-16 module basename (260 code units). The first location is the fault. The remaining eight are possible return addresses found among the first 128 DWORDs of the x86 stack. A zero address ends the list. Only associate the record with a matching access violation exit code.
+
+When `GOTHIC_TEST_MINIDUMP` names a dump file, the headless Windows helper creates the session events `Local\GothicTest-<id>-dump` and `Local\GothicTest-<id>-done`. The bridge signals the first and waits up to four seconds for the second. The helper writes a process snapshot outside the game. Keep dumps private.
+
 ## Title menu
 
 `menu escape` sends `KEY_ESCAPE` to `CGameManager::HandleEvent` in a loaded world. The bridge takes the mode from the resulting `CGameManager::Menu` call and steps the menu through the existing command loop. If the game declines Esc, the command fails. Use `menu pause` to explicitly request in-game mode, and `menu ESC` for back navigation in an already open menu.

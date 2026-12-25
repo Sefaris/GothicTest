@@ -39,6 +39,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 Both editions require Union and use the same x86 DLL. The bridge detects the engine at startup and communicates with the runner over [protocol 1](docs/protocol.md).
 
+GothicTest 0.1.8 and runner 0.1.11 add [shutdown diagnostics](docs/protocol.md#shutdown-diagnostics) on Windows. Use `--headless --minidump` to capture a local dump if the game encounters an access violation while quitting.
+
 GothicTest 0.1.7 and runner 0.1.10 add [native Esc and wheel navigation](docs/protocol.md#title-menu), persistent key and mouse button holds, relative mouse movement, the X key, inventory selection, character animations, equipment slots and alpha statistics.
 
 With GothicTest 0.1.5 and runner 0.1.9 or later, press several keys on the same frames, for example `await game.keyboard.press(['Ctrl', 'Up'], { frames: 6 })`. The optional [MultiProcess](https://github.com/Patrix9999/MultiProcess) plugin is managed by the runner. Keep it out of Union's `Autorun` folder. This bridge reports its presence at startup.
