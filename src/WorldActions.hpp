@@ -3,6 +3,7 @@
 #include "Protocol.hpp"
 
 namespace gothicTest::GT_VARIANT {
+int itemIndex(const std::string& name);
 void goToWaypoint(const std::string& name);
 void giveItem(const std::string& name, int count);
 void equipItem(const std::string& name);

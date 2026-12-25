@@ -4,13 +4,44 @@
 #include "Protocol.hpp"
 #include "VideoRecorder.hpp"
 #include "AudioBuffer.hpp"
+#include "AlphaStats.hpp"
+#include "HeldInput.hpp"
 
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
 using namespace gothicTest;
 
 int main() {
+    const auto motion = parse("mousemove -32 17");
+    if (motion.action != Action::MouseMove || motion.x != -32 || motion.z != 17 ||
+        parse("keydown CTRL").action != Action::KeyDown || parse("keyup MOUSE_LEFT").action != Action::KeyUp ||
+        parse("key X 1").keys != std::vector<std::string>{"X"} ||
+        parse("inventory").action != Action::InventorySelected ||
+        parse("inventory ITMW_AXE").action != Action::InventorySelect) return 31;
+    for (const auto invalid : {"keydown", "keyup CTRL UP", "keydown CTRL+UP", "mouseMove 2 3",
+        "mousemove -32769 0", "mousemove 0 32768", "mousemove 1.5 0", "mousemove 1", "mousemove 1 2 3",
+        "inventory ONE TWO", "inventory ../ITEM"}) {
+        try { parse(invalid); return 32; } catch (const std::invalid_argument&) {}
+    }
+    HeldInput held;
+    if (!held.down(1, 10) || !held.actionEdge(10) || !held.keyEdge(1)) return 33;
+    held.endFrame();
+    if (!held.down(2, 20) || !held.actionEdge(20) || held.actionEdge(10) || held.keyEdge(1)) return 34;
+    if (held.down(3, 10) || !held.keyEdge(3) || held.actionEdge(10)) return 35;
+    try { held.down(1, 10); return 36; } catch (const std::invalid_argument&) {}
+    if (held.up(1) || !held.active(10) || held.up(2) != 20 || held.up(3) != 10 || held.active(10)) return 37;
+    if (held.down(4, 0) || held.active(0) || !held.pressed(4) || held.up(4)) return 38;
+    const auto alphaFields = [](const AlphaStats& stats) {
+        std::ostringstream out;
+        stats.append(out);
+        return out.str();
+    };
+    if (alphaFields({}) != R"(,"numAlphaPolys":null,"alphaLimitReached":null)" ||
+        alphaFields({42, std::nullopt}) != R"(,"numAlphaPolys":42,"alphaLimitReached":null)" ||
+        alphaFields({0, false}) != R"(,"numAlphaPolys":0,"alphaLimitReached":false)" ||
+        alphaFields({271, true}) != R"(,"numAlphaPolys":271,"alphaLimitReached":true)") return 30;
     const auto chord = parse("key CTRL+UP 12");
     if (chord.action != Action::Key || chord.number != 12 ||
         chord.keys != std::vector<std::string>{"CTRL", "UP"} ||
@@ -62,9 +93,12 @@ int main() {
         parse("resettrade").action != Action::TradeReset || parse("closetrade").action != Action::TradeClose) return 9;
     if (parse("menu pause").name != "pause" || parse("menu open").action != Action::Menu || parse("menu DOWN").name != "DOWN" ||
         parse("menu advance 300").number != 300 || parse("menu ESC").action != Action::Menu ||
+        parse("menu escape").name != "escape" || parse("menu escape").action != Action::Menu ||
         parse("menu ENTER").name != "ENTER" || parse("menu UP").name != "UP" ||
         parse("menu journal").action != Action::Menu || parse("menu journal").name != "journal" ||
-        parse("menu LEFT").name != "LEFT" || parse("menu RIGHT").name != "RIGHT") return 20;
+        parse("menu LEFT").name != "LEFT" || parse("menu RIGHT").name != "RIGHT" ||
+        parse("menu WHEELUP").name != "WHEELUP" || parse("menu WHEELDOWN").name != "WHEELDOWN" ||
+        parse("menu WHEELUP").action != Action::Menu || parse("menu WHEELDOWN").number != 2) return 20;
     if (parse("save 1").action != Action::Save || parse("save 1").number != 1 ||
         parse("save 20").number != 20) return 21;
     if (parse("newgame").action != Action::NewGame || parse("load 20").number != 20 || parse("advance 1").action != Action::Advance ||
@@ -89,7 +123,8 @@ int main() {
                        "key CTRL+ 1", "key +UP 1", "key CTRL++UP 1", "key CTRL+UP+CTRL 1",
                        "key CTRL+up 2", "key CTRL+UP 0", "key CTRL+UP 301", "key CTRL+UP 1 2",
                        "key CTRL+UP,X 1", "menu CTRL+UP", "npc A+B",
-                       "menu journal 1", "menu LEFT 2", "menu RIGHT 3", "menu journal open",
+                       "menu journal 1", "menu escape 1", "menu LEFT 2", "menu RIGHT 3", "menu journal open",
+                       "menu WHEELDOWN 2", "menu WHEELUP 1", "menu WHEEL", "menu MOUSE_WHEELDOWN",
                        "save", "save 0", "save 21", "save -1", "save 2x", "save 1 2",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
                        "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",

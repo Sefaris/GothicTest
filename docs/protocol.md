@@ -14,11 +14,17 @@ Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect
 
 ## Title menu
 
+`menu escape` sends `KEY_ESCAPE` to `CGameManager::HandleEvent` in a loaded world. The bridge takes the mode from the resulting `CGameManager::Menu` call and steps the menu through the existing command loop. If the game declines Esc, the command fails. Use `menu pause` to explicitly request in-game mode, and `menu ESC` for back navigation in an already open menu.
+
+Open menu replies include the boolean `inGame` from `zCMenu::inGameMenu`. The current `item` and `label` reflect the engine selection. Use `shot` to check how the profile renders disabled entries. Older bridges and the empty reply on resume omit `inGame`.
+
 After a successful world load, use `menu pause` from gameplay to open the native in-game menu. Menu navigation and `shot` remain available. World commands require resuming first. At the root, `menu ESC` resumes the existing session and returns an empty name and null item and label. ESC in a submenu returns to its parent as usual. The simulation frame counter stays unchanged during navigation.
 
 Use `menu journal` from active gameplay outside dialogue and inventory to pause and open the native log. Replies include a `journal` object with `tab` (active, completed, failed or notes), `focus` (tabs, list or content), `count`, zero-based `index`, `title` and full `content`. The last three fields are null on empty tabs. The existing `journal` query reads the game log directly when gameplay is active.
 
 UP and DOWN navigate the focused control. ENTER or RIGHT enters a nonempty list or opens its selected entry. ESC or LEFT returns to the previous level. ESC on the tabs resumes the game. Use `menu advance N` to redraw and `shot` to capture any of these screens.
+
+`menu WHEELUP` and `menu WHEELDOWN` deliver one `MOUSE_WHEELUP` or `MOUSE_WHEELDOWN` event to the current menu or focused journal control before rendering the reply. The bridge never repeats the event during redraws or substitutes an arrow when the control ignores it. These protocol 1 additions take no count argument.
 
 In the title and pause menus, `menu LEFT` and `menu RIGHT` adjust the selected choice or slider through the native menu handler. The optional `value` field contains the localized choice text or numeric slider position. Unadjustable items reject those keys. These commands extend protocol 1 without changing existing required fields.
 
@@ -48,6 +54,13 @@ Returning from a submenu restores the previous selection in its parent. Menu ren
 
 World actions return a state snapshot unless another reply is specified. Queries return the value shown below.
 
+Snapshots include two nullable renderer fields alongside `dxFrame`. The bridge reads them after the last gameplay render and before the blit. It never resets ZenGin statistics. Reading `state` again, taking a screenshot or opening a menu keeps that sample until another gameplay render. A multi-frame command reports its final render only.
+
+- `numAlphaPolys` is the nonnegative `zTRnd_Stats::numAlphaPolys` from `zrenderer->GetStatistics()`, or `null` if unavailable.
+- `alphaLimitReached` is the boolean result of `zrenderer->GetAlphaLimitReached()` in Gothic II. Gothic I lacks this method and returns `null`. The bridge also returns `null` when no renderer is available.
+
+These are ZenGin values. A replacement renderer can bypass the engine's alpha pool. A zero count and a false flag describe only the reported frame. Protocol 1 bridges through GothicTest 0.1.6 omit both fields.
+
 | Command | Result or behavior |
 | --- | --- |
 | `newgame` | Read the initial world from the active profile and start a fresh session. |
@@ -56,6 +69,10 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `state` | Read the latest state without rendering another frame. |
 | `advance N` | Render 1–300 frames. |
 | `key KEY[+KEY...] N` | Hold all distinct keys together for 1–300 ticks, then render one release tick. For example, `key CTRL+UP 6` advances seven ticks. All physical keys and their bound actions are active before the first event. Bindings depend on the profile. |
+| `keydown KEY`, `keyup KEY` | Hold or release one key and advance one tick. Holds persist across commands. A second down, a press overlapping a held key or an unmatched up fails. Release before entering a menu. World loads, manual play and teardown clear holds. |
+| `mousemove DX DY` | Supply relative motion to ZenGin for one render. Both deltas are signed integers in −32768…32767. The wheel stays at zero. |
+| `inventory` | Return the selected item instance or `null` for a closed or empty inventory or during dialogue. No tick. |
+| `inventory ID` | Highlight an owned instance in the open hero inventory outside dialogue, switching categories in Classic if needed. Render one tick and return state. |
 | `goto WP [N]` | Teleport to a waypoint. Settle for 1–300 frames, default 60. |
 | `place X Y Z` | Place the hero at integer world coordinates and refresh nearby NPCs. |
 | `walk WP R`, `move X Z R` | Walk toward a point on the horizontal plane. Radius 30–1000. Coordinates range from −1000000 to 1000000. |
@@ -79,6 +96,8 @@ World actions return a state snapshot unless another reply is specified. Queries
 | `shot` | JSON width and height followed by tightly packed four-byte BGRA pixels. The client encodes the PNG. |
 | `startvideo STEM FPS [audio]` | Arm one recording. Returns `true`. FPS is 60 or 40. The optional literal `audio` enables game audio in windowed mode. |
 | `stopvideo` | Finalize the MP4 and return JSON with `width`, `height`, `fps` and `frames`. Clips with an audio track also return `"audio":true`. |
+
+Use `X` for the physical X key. The three key commands also accept `MOUSE_LEFT`, `MOUSE_MIDDLE` and `MOUSE_RIGHT`. Keys bound to the same action keep the action active until the last release. Motion goes to ZenGin's mouse queries and leaves the desktop pointer alone.
 
 ### Video recording
 
@@ -131,6 +150,12 @@ client → quit
 bridge → true
 ```
 
-The snapshot contains world time, the hero, focus, HUD text, dialogue and merchant state, collision flags and capture readiness. Character coordinates use X and Z as the horizontal plane and Y as height. `oneHanded` is a talent rank in Classic and the hit chance in Night of the Raven.
+The snapshot contains world time, the hero, focus, HUD text, dialogue and merchant state, collision flags and capture readiness. Character coordinates use X and Z as the horizontal plane and Y as height. The following protocol 1 additions may be absent from older bridges.
+
+- Both `hero` and `npc ID` entries include `dexterity`. The `oneHanded`, `twoHanded`, `bow` and `crossbow` values are talent values in Classic and hit chances in Night of the Raven.
+- `direction` is the character's forward vector in world space. Top-level `cameraDirection` is the active camera's forward vector. Each has `x`, `y`, `z` components or is `null` if unavailable.
+- `animations` contains active model channels with `name`, `layer`, fractional `frame` and prototype `frameCount`. Multiple channels can overlap. A missing model yields an empty array.
+- `slots` maps each native inventory slot name to an item instance or `null` for an empty or non-item slot. This includes mod-defined slots. An absent key means the slot was absent. Visual attachments outside the inventory are not items.
+- On the hero, `leftHand` and `rightHand` report the current hand items. `weaponMode` is the numeric result of `GetWeaponMode()`. `ranged` reads the equipped ranged weapon and falls back to a held ranged item in bow or crossbow mode. The existing `melee` field still reads the engine equipment slot, which can be empty during combat.
 
 The public TypeScript API provides typed locators for these fields. For raw integrations consult [Protocol.cpp](../src/Protocol.cpp), [Channel.cpp](../src/Channel.cpp), [Inspect.cpp](../src/Inspect.cpp) and [Trade.cpp](../src/Trade.cpp).

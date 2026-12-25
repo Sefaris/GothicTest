@@ -60,11 +60,13 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, const std::string& k
     if (key == "advance") return;
     const bool back = key == "ESC" || key == "LEFT";
     const bool forward = key == "ENTER" || key == "RIGHT";
+    const int wheel = menuWheelCode(key);
     auto& list = *selectedTab(menu).list;
     if (focus == JournalFocus::Tabs) {
-        if (key == "UP" || key == "DOWN") {
+        if (wheel || key == "UP" || key == "DOWN") {
             list.Hide();
-            if (key == "UP") menu.PreviousOption();
+            if (wheel) menu.HandleEvent(wheel);
+            else if (key == "UP") menu.PreviousOption();
             else menu.NextOption();
             menu.SetInfo(menu.GetActiveItem());
             selectedTab(menu).list->Show();
@@ -87,15 +89,16 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, const std::string& k
             viewer->Hide();
             list.Show();
             focus = JournalFocus::List;
-        } else if (key == "UP" || key == "DOWN") {
-            viewer->HandleEvent(keyCode(key));
+        } else if (wheel || key == "UP" || key == "DOWN") {
+            viewer->HandleEvent(wheel ? wheel : keyCode(key));
             drawPage(*viewer);
         }
     } else if (back) {
         leaveList(list);
         focus = JournalFocus::Tabs;
-    } else if (key == "UP" || key == "DOWN") {
-        if (key == "UP") list.JumpToPrevEntry();
+    } else if (wheel || key == "UP" || key == "DOWN") {
+        if (wheel) list.HandleEvent(wheel);
+        else if (key == "UP") list.JumpToPrevEntry();
         else list.JumpToNextEntry();
         list.UpdateContent();
     } else if (forward) {

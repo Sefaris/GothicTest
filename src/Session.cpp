@@ -6,6 +6,7 @@
 #include "Trade.hpp"
 #include "WorldActions.hpp"
 #include "Input.hpp"
+#include "Inventory.hpp"
 #include "Inspect.hpp"
 #include <chrono>
 #include <optional>
@@ -98,6 +99,7 @@ bool Session::serve(Channel& channel) {
             if (command.action == Action::Play) {
                 if (!visible_ || !loaded_ || !ogame || !player)
                     throw std::runtime_error("Play requires a loaded game window");
+                held_.clear();
                 if (pausedMenu_) closeMenus();
                 if (!SetEnvironmentVariableA("GOTHIC_TEST_SESSION", nullptr))
                     throw std::runtime_error("Could not release game session");
@@ -141,8 +143,9 @@ void Session::advance(int count) {
             throw std::runtime_error("Session lost");
         if (loaded_ && ogame->IsOnPause()) ogame->Unpause();
         if (skippingSpeech()) alignDialogueTurn();
-        renderFrame(capture_ && i == renders - 1, recording, [] {
+        renderFrame(capture_ && i == renders - 1, recording, [this] {
             ogame->Render();
+            alpha_ = readAlphaStats();
             ogame->RenderBlit();
             KeyHold::endFrame();
         });
@@ -156,6 +159,7 @@ void Session::advance(int count) {
 }
 
 void Session::load(int slot) {
+    held_.clear();
     const bool fresh = slot == 0;
     int playTime = 0;
     if (!fresh) {
@@ -164,6 +168,7 @@ void Session::load(int slot) {
         playTime = entry->m_PlayTimeSeconds;
     }
     loaded_ = false;
+    alpha_ = {};
     if (menus_.empty()) {
         manager_.gameSession->SetShowPlayerStatus(0);
         manager_.PreMenu();
@@ -251,7 +256,10 @@ Reply Session::run(const Command& command) {
         auto recording = std::move(video_);
         return {recording->finish()};
     }
-    if (command.action == Action::Menu) return menu(command);
+    if (command.action == Action::Menu) {
+        if (!held_.empty()) throw std::runtime_error("Release held input before opening a menu");
+        return menu(command);
+    }
     if (pausedMenu_ && command.action != Action::Shot)
         throw std::runtime_error("Press ESC to resume gameplay first");
     if (command.action == Action::NewGame) load(0);
@@ -337,6 +345,28 @@ Reply Session::run(const Command& command) {
             throw std::runtime_error("Movement interrupted, distance remaining: " + std::to_string(distanceTo(command)));
         break;
     }
+    case Action::InventorySelected: return selectedInventoryItem();
+    case Action::InventorySelect:
+        selectInventoryItem(command.name);
+        advance(1);
+        break;
+    case Action::MouseMove: {
+        MouseMove move(command.x, command.z);
+        advance(1);
+        break;
+    }
+    case Action::KeyDown: {
+        const int code = keyCode(command.name);
+        auto key = std::make_unique<KeyHold>(code);
+        key->dispatch();
+        advance(1);
+        held_.emplace(code, std::move(key));
+        break;
+    }
+    case Action::KeyUp:
+        if (!held_.erase(keyCode(command.name))) throw std::invalid_argument("Input is not held");
+        advance(1);
+        break;
     case Action::Key: {
         {
             std::vector<int> codes;
@@ -351,9 +381,9 @@ Reply Session::run(const Command& command) {
     case Action::Advance: advance(command.number); break;
     case Action::NewGame:
     case Action::Load: break;
-    default: return inspect(command, frame_);
+    default: return inspect(command, frame_, alpha_);
     }
-    return inspect({Action::State}, frame_);
+    return inspect({Action::State}, frame_, alpha_);
 }
 
 } // namespace gothicTest::GT_VARIANT

@@ -2,6 +2,8 @@
 #include "Dialogue.hpp"
 #include "Input.hpp"
 #include "Session.hpp"
+#include <optional>
+#include <stdexcept>
 #include <Union/Hook.h>
 #include <ZenGin/zGothicAPI.h>
 
@@ -35,8 +37,32 @@ auto originalToggled = on(addresses.getToggled, &getToggled);
 int __fastcall getToggled(zCInput_Win32* input, void* edx, unsigned short action) {
     // Combat checks the initial direction press separately from the held
     // action. The renderer can clear the engine's toggle before that check.
-    if (KeyHold::combined(action)) return KeyHold::firstFrame() ? 1 : 0;
+    if (KeyHold::active(action)) return KeyHold::actionEdge(action) ? 1 : 0;
     return originalToggled(input, edx, action);
+}
+
+int __fastcall keyToggled(zCInput_Win32*, void*, int);
+auto originalKeyToggled = on(addresses.keyToggled, &keyToggled);
+int __fastcall keyToggled(zCInput_Win32* input, void* edx, int key) {
+    if (KeyHold::pressed(key)) return KeyHold::keyEdge(key) ? 1 : 0;
+    return originalKeyToggled(input, edx, key);
+}
+
+// Some plugins poll the mouse directly instead of querying logical actions.
+int __fastcall mouseLeft(zCInput_Win32*, void*);
+int __fastcall mouseMiddle(zCInput_Win32*, void*);
+int __fastcall mouseRight(zCInput_Win32*, void*);
+auto originalLeft = on(addresses.mouseLeft, &mouseLeft);
+auto originalMiddle = on(addresses.mouseMiddle, &mouseMiddle);
+auto originalRight = on(addresses.mouseRight, &mouseRight);
+int __fastcall mouseLeft(zCInput_Win32* input, void* edx) {
+    return KeyHold::pressed(MOUSE_BUTTONLEFT) ? 1 : originalLeft(input, edx);
+}
+int __fastcall mouseMiddle(zCInput_Win32* input, void* edx) {
+    return KeyHold::pressed(MOUSE_BUTTONMID) ? 1 : originalMiddle(input, edx);
+}
+int __fastcall mouseRight(zCInput_Win32* input, void* edx) {
+    return KeyHold::pressed(MOUSE_BUTTONRIGHT) ? 1 : originalRight(input, edx);
 }
 
 // Don't cut to the other speaker for every skipped line.
@@ -71,6 +97,7 @@ int __fastcall video(CGameManager* manager, void* edx, zSTRING file) {
 void __fastcall mousePosition(zCInput_Win32*, void*, float&, float&, float&);
 auto originalMousePosition = on(addresses.getMousePos, &mousePosition);
 void __fastcall mousePosition(zCInput_Win32* input, void* edx, float& x, float& y, float& wheel) {
+    if (MouseMove::read(x, y, wheel)) return;
     originalMousePosition(input, edx, x, y, wheel);
     if (!manualPlay || !ogame || !player || ogame->inLoadSaveGame || ogame->IsOnPause()
         || player->inventory2.IsOpen() || inDialogue()) return;
@@ -81,9 +108,21 @@ void __fastcall mousePosition(zCInput_Win32* input, void* edx, float& x, float& 
     y *= gain;
 }
 
+// The game manager chooses the menu mode when handling Esc. Capture its
+// synchronous Menu call before it enters the blocking menu loop.
+struct EscapeRequest {
+    CGameManager* manager;
+    std::optional<int> mode;
+};
+thread_local EscapeRequest* escapeRequest = nullptr;
+
 void __fastcall menu(CGameManager* manager, void* edx, int save);
 auto originalMenu = on(addresses.menu, &menu);
 void __fastcall menu(CGameManager* manager, void* edx, int save) {
+    if (escapeRequest && escapeRequest->manager == manager) {
+        escapeRequest->mode = save;
+        return;
+    }
     char id[33]{};
     if (GetEnvironmentVariableA("GOTHIC_TEST_SESSION", id, sizeof id) != 32 ||
         strspn(id, "0123456789abcdef") != 32) return originalMenu(manager, edx, save);
@@ -104,6 +143,18 @@ void __fastcall menu(CGameManager* manager, void* edx, int save) {
 }
 
 } // namespace
+
+int escapeMenuMode(CGameManager& manager) {
+    EscapeRequest request{&manager, {}};
+    struct Reset {
+        ~Reset() { escapeRequest = nullptr; }
+    } reset;
+    escapeRequest = &request;
+    manager.HandleEvent(KEY_ESCAPE);
+    if (!request.mode) throw std::runtime_error("The game did not open a menu for Esc");
+    return *request.mode;
+}
+
 } // namespace gothicTest::GT_VARIANT
 
 HOOKSPACE(Global, true);

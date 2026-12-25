@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.7](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.7) — 2026-12-25
+
+Use [runner 0.1.10](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.10) or later for the new protocol 1 commands and fields.
+
+- Add `menu escape` to let the game manager choose the mode for Esc during gameplay, including after death. Report `inGame` on open menu snapshots.
+- Forward `menu WHEELUP` and `menu WHEELDOWN` to the active menu or journal control as single native mouse wheel events.
+- Support persistent key and mouse button holds, relative mouse motion and the physical X key in both games.
+- Report model animation channels, native item slots including custom mounts, character facing and combat stats. Include camera direction and the hero's hands, weapon mode and ranged weapon.
+- Read and change the open inventory selection by item instance. Classic can switch directly between categories in either direction.
+- Initialize DXGI capture separately from Union's shared game hook registry to avoid a startup disconnect with screenshots enabled in Classic.
+- Include `numAlphaPolys` and `alphaLimitReached` in gameplay snapshots, even when screenshots are disabled. The count comes from ZenGin in both games. Only Gothic II exposes the limit flag.
+
 ## [0.1.6](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.6) — 2026-12-24
 
 - Record title menus, pause menus and the journal in MP4 clips, even with screenshots disabled. After `menu open`, recording `menu advance 160` at 40 fps produces 160 frames in four seconds. This works with runner 0.1.9 and keeps the paused world's clock unchanged.

@@ -68,7 +68,7 @@ Reply Session::menu(const Command& command) {
         if (menus_.size() >= maxDepth) throw std::runtime_error("Menu nesting limit reached");
         activate(zCMenu::Create(name));
     };
-    if (command.name == "pause" || command.name == "journal") {
+    if (command.name == "pause" || command.name == "escape" || command.name == "journal") {
         if (!menus_.empty()) throw std::runtime_error("Menu already open");
         if (!loaded_ || !ogame || !player || ogame->IsOnPause() || ogame->inLoadSaveGame ||
             inDialogue() || player->inventory2.IsOpen())
@@ -79,10 +79,11 @@ Reply Session::menu(const Command& command) {
         menus_.reserve(maxDepth);
         previousHud_ = ogame->GetShowPlayerStatus();
         previousMenuMode_ = zCMenu::inGameMenu;
+        const int mode = command.name == "escape" ? escapeMenuMode(manager_) : 1;
         ogame->SetShowPlayerStatus(0);
         ogame->Pause();
         manager_.PreMenu();
-        zCMenu::inGameMenu = 1;
+        zCMenu::inGameMenu = mode;
         pausedMenu_ = true;
         try {
             if (command.name == "journal") {
@@ -112,6 +113,7 @@ Reply Session::menu(const Command& command) {
     } else {
         if (menus_.empty()) throw std::runtime_error("Open the main menu first");
         auto* current = menus_.back().screen;
+        if (const int wheel = menuWheelCode(command.name)) current->HandleEvent(wheel);
         if (command.name == "UP") current->PreviousOption();
         if (command.name == "DOWN") current->NextOption();
         if (command.name == "LEFT" || command.name == "RIGHT") {

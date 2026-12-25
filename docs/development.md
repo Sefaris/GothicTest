@@ -45,7 +45,8 @@ The [src](../src) directory contains the plugin implementation and its private h
 | [Inspect.cpp](../src/Inspect.cpp), [GameEncoding.hpp](../src/GameEncoding.hpp) | Read game state and convert game text to UTF-8. |
 | [WorldActions.cpp](../src/WorldActions.cpp), [Dialogue.cpp](../src/Dialogue.cpp), [Trade.cpp](../src/Trade.cpp) | Perform world actions, select dialogue entries and operate merchant views. |
 | [Capture.cpp](../src/Capture.cpp), [DxCapture.cpp](../src/DxCapture.cpp) | Read the game renderer's frame. |
-| [Input.cpp](../src/Input.cpp), [TestMouse.cpp](../src/TestMouse.cpp) | Simulate keys and keep the pointer available during automated sessions. |
+| [Input.cpp](../src/Input.cpp), [HeldInput.hpp](../src/HeldInput.hpp), [TestMouse.cpp](../src/TestMouse.cpp) | Track key and button holds, deliver relative mouse motion and keep the desktop pointer available during tests. |
+| [Inventory.cpp](../src/Inventory.cpp) | Read and select native inventory entries in gameplay and share category handling with trade. |
 
 CMake compiles each engine-facing translation unit twice. The Classic and Night of the Raven adapters use separate namespaces. Only the matching hook space activates. Keep engine-specific structures inside their adapter. Compile protocol and pipe code once.
 

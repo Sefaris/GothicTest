@@ -1,4 +1,5 @@
 #include "Trade.hpp"
+#include "Inventory.hpp"
 #include "Dialogue.hpp"
 #include <ZenGin/zGothicAPI.h>
 #include <sstream>
@@ -40,34 +41,6 @@ void writeItems(std::ostream& out, oCItemContainer* container) {
     out << ']';
 }
 
-bool selectItem(oCItemContainer& container, int id, int quantity) {
-    if (!container.contents) return false;
-    int index = 0;
-    for (auto node = container.contents->next; node; node = node->next, ++index) {
-        auto item = node->data;
-        if (!item || item->GetInstance() != id || item->amount < quantity) continue;
-        container.selectedItem = index;
-        container.CheckSelectedItem();
-        if (container.GetSelectedItem() != item) throw std::runtime_error("Trade item selection failed");
-        return true;
-    }
-    return false;
-}
-
-bool selectPlayer(oCNpcInventory& inventory, int id, int quantity) {
-    if (selectItem(inventory, id, quantity)) return true;
-#ifdef GOTHICTEST_G1
-    // Classic exposes a separate visible list for each inventory category.
-    const int initial = inventory.invnr;
-    for (int i = 0; i < INV_MAX; ++i) {
-        inventory.SwitchNextCategory();
-        if (inventory.invnr == initial) break;
-        if (selectItem(inventory, id, quantity)) return true;
-    }
-    inventory.SwitchToCategory(initial);
-#endif
-    return false;
-}
 } // namespace
 
 const char* tradeMode() {

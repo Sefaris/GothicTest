@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.6 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.7 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -31,11 +31,12 @@ if(GOTHICTEST_BUILD_PLUGIN)
         src/Plugin.cpp src/Engine.hpp
         src/Session.cpp src/Session.hpp src/Playback.hpp src/TitleMenu.cpp
         src/JournalMenu.cpp src/JournalMenu.hpp
-        src/Inspect.cpp src/Inspect.hpp src/GameEncoding.hpp
+        src/Inspect.cpp src/Inspect.hpp src/AlphaStats.hpp src/GameEncoding.hpp
         src/Capture.cpp src/Capture.hpp
-        src/Input.cpp src/Input.hpp
+        src/Input.cpp src/Input.hpp src/HeldInput.hpp
         src/Dialogue.cpp src/Dialogue.hpp
         src/Trade.cpp src/Trade.hpp
+        src/Inventory.cpp src/Inventory.hpp
         src/WorldActions.cpp src/WorldActions.hpp
     )
     # The SDK definitions and shared pipe/capture code are linked once.

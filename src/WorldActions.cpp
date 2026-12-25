@@ -53,7 +53,7 @@ void faceTarget(const Command& command) {
     player->SetHeadingYWorld(destination(command));
 }
 
-static int itemIndex(const std::string& name) {
+int itemIndex(const std::string& name) {
     const int id = parser->GetIndex(zSTRING(name.c_str()));
     auto item = id >= 0 ? parser->GetSymbol(id) : nullptr;
     if (!item || item->type != zPAR_TYPE_INSTANCE || parser->GetBaseClass(id) != parser->GetIndex("C_ITEM"))

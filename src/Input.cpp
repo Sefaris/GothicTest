@@ -1,5 +1,5 @@
 #include "Input.hpp"
-#include <algorithm>
+#include "HeldInput.hpp"
 #include <stdexcept>
 #include <utility>
 #include <ZenGin/zGothicAPI.h>
@@ -8,14 +8,29 @@ namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 
 namespace {
-KeyHold* held = nullptr;
+HeldInput held;
+bool moving = false;
+int deltaX = 0, deltaY = 0;
+
+void release(int code) {
+    const auto id = held.up(code);
+    if (id && zinput) zinput->SetState(id, 0);
+}
+}
+
+// A wheel notch is a single menu event. It has no held or release state.
+int menuWheelCode(const std::string& name) {
+    if (name == "WHEELUP") return MOUSE_WHEELUP;
+    if (name == "WHEELDOWN") return MOUSE_WHEELDOWN;
+    return 0;
 }
 
 int keyCode(const std::string& name) {
     static const struct { const char* name; int code; } keys[] = {
         {"W",KEY_W}, {"A",KEY_A}, {"S",KEY_S}, {"D",KEY_D}, {"E",KEY_E},
         {"Q",KEY_Q}, {"R",KEY_R}, {"I",KEY_I}, {"L",KEY_L}, {"M",KEY_M},
-        {"U",KEY_U}, {"J",KEY_J}, {"INSERT",KEY_INSERT},
+        {"U",KEY_U}, {"J",KEY_J}, {"X",KEY_X}, {"INSERT",KEY_INSERT},
+        {"MOUSE_LEFT",MOUSE_BUTTONLEFT}, {"MOUSE_RIGHT",MOUSE_BUTTONRIGHT}, {"MOUSE_MIDDLE",MOUSE_BUTTONMID},
         {"UP",KEY_UP}, {"DOWN",KEY_DOWN}, {"LEFT",KEY_LEFT}, {"RIGHT",KEY_RIGHT},
         {"ENTER",KEY_RETURN}, {"TAB",KEY_TAB}, {"SPACE",KEY_SPACE},
         {"BACKSPACE",KEY_BACK}, {"CTRL",KEY_LCONTROL}, {"SHIFT",KEY_LSHIFT},
@@ -28,15 +43,19 @@ int keyCode(const std::string& name) {
 KeyHold::KeyHold(int code) : KeyHold(std::vector<int>{code}) {}
 
 KeyHold::KeyHold(std::vector<int> codes) : codes_(std::move(codes)) {
-    if (held) throw std::logic_error("Keyboard input already active");
-    // Two physical keys may share one binding (e.g. W and UP).
-    for (const int code : codes_) {
-        const auto id = zinput->GetFirstBindedLogicalKey(static_cast<unsigned short>(code));
-        if (id && std::find(actions_.begin(), actions_.end(), id) == actions_.end())
-            actions_.push_back(id);
+    if (!zinput) throw std::runtime_error("Input unavailable");
+    std::size_t added = 0;
+    try {
+        for (const int code : codes_) {
+            const auto id = zinput->GetFirstBindedLogicalKey(static_cast<unsigned short>(code));
+            const bool start = held.down(code, id);
+            ++added;
+            if (start) zinput->SetState(id, 1);
+        }
+    } catch (...) {
+        while (added) release(codes_[--added]);
+        throw;
     }
-    held = this;
-    for (const auto id : actions_) zinput->SetState(id, 1);
 }
 
 void KeyHold::dispatch() const {
@@ -45,28 +64,33 @@ void KeyHold::dispatch() const {
 }
 
 KeyHold::~KeyHold() {
-    held = nullptr;
-    for (const auto id : actions_) zinput->SetState(id, 0);
+    for (const int code : codes_) release(code);
 }
 
-bool KeyHold::pressed(int code) {
-    return held && std::find(held->codes_.begin(), held->codes_.end(), code) != held->codes_.end();
-}
-
-bool KeyHold::combined(unsigned short id) {
-    return held && held->codes_.size() > 1 && active(id);
-}
-
-bool KeyHold::firstFrame() {
-    return held && held->firstFrame_;
-}
+bool KeyHold::pressed(int code) { return held.pressed(code); }
+bool KeyHold::keyEdge(int code) { return held.keyEdge(code); }
+bool KeyHold::active(unsigned short id) { return held.active(id); }
+bool KeyHold::actionEdge(unsigned short id) { return held.actionEdge(id); }
 
 void KeyHold::endFrame() {
-    if (held) held->firstFrame_ = false;
+    held.endFrame();
+    moving = false;
 }
 
-bool KeyHold::active(unsigned short id) {
-    return held && std::find(held->actions_.begin(), held->actions_.end(), id) != held->actions_.end();
+MouseMove::MouseMove(int dx, int dy) {
+    deltaX = dx;
+    deltaY = dy;
+    moving = true;
+}
+
+MouseMove::~MouseMove() { moving = false; }
+
+bool MouseMove::read(float& x, float& y, float& wheel) {
+    if (!moving) return false;
+    x = static_cast<float>(deltaX);
+    y = static_cast<float>(deltaY);
+    wheel = 0;
+    return true;
 }
 
 } // namespace gothicTest::GT_VARIANT

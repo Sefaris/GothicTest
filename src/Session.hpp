@@ -1,11 +1,14 @@
 #pragma once
+#include "AlphaStats.hpp"
 #include "Engine.hpp"
 #include "Frame.hpp"
+#include "Input.hpp"
 #include "JournalMenu.hpp"
 #include "Protocol.hpp"
 #include "Playback.hpp"
 #include "VideoRecorder.hpp"
 #include <memory>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -26,6 +29,8 @@ private:
     bool visible_ = false;
     int timeMultiplier_ = defaultTimeMultiplier;
     int frame_ = 0;
+    AlphaStats alpha_;
+    std::map<int, std::unique_ptr<KeyHold>> held_;
     std::unique_ptr<VideoRecorder> video_;
     struct MenuEntry {
         GT_API::zCMenu* screen;

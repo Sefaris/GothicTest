@@ -66,19 +66,30 @@ void remember(IDXGISwapChain* chain) {
     captured = true;
 }
 
-HRESULT WINAPI present(IDXGISwapChain*, UINT, UINT);
-auto& original() {
-    static auto hook = Union::CreateHook(presentAddress(), &present, Union::HookType::Hook_Detours);
-    return hook;
-}
+using Present = HRESULT (WINAPI*)(IDXGISwapChain*, UINT, UINT);
+Present originalPresent = nullptr;
 
 HRESULT WINAPI present(IDXGISwapChain* chain, UINT sync, UINT flags) {
     if (recording && !(flags & DXGI_PRESENT_TEST)) remember(chain);
-    return original()(chain, sync, flags);
+    return originalPresent(chain, sync, flags);
 }
 } // namespace
 
-void initDxCapture() { original(); }
+void initDxCapture() {
+    // DXGI is process-wide and discovered after the engine plugins initialize.
+    // Keep this late hook independent of Union's shared game hook registry.
+    if (originalPresent) return;
+    auto* address = presentAddress();
+    if (!address || DetourTransactionBegin() != NO_ERROR) return;
+    originalPresent = reinterpret_cast<Present>(address);
+    if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
+        DetourAttach(reinterpret_cast<void**>(&originalPresent), reinterpret_cast<void*>(&present)) != NO_ERROR) {
+        DetourTransactionAbort();
+        originalPresent = nullptr;
+        return;
+    }
+    if (DetourTransactionCommit() != NO_ERROR) originalPresent = nullptr;
+}
 FrameCapture::FrameCapture(bool record) { captured = false; recording = record; }
 FrameCapture::~FrameCapture() { recording = false; }
 bool hasDxFrame() { return captured; }

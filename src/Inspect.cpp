@@ -3,6 +3,7 @@
 #include "DxCapture.hpp"
 #include "Dialogue.hpp"
 #include "Trade.hpp"
+#include <cmath>
 #include <sstream>
 #include <stdexcept>
 #include <ZenGin/zGothicAPI.h>
@@ -87,6 +88,54 @@ void journal(std::ostream& out, const std::string& symbol) {
     out << ']';
 }
 
+void direction(std::ostream& out, zCVob* vob) {
+    if (!vob) { out << "null"; return; }
+    const auto at = vob->GetAtVectorWorld();
+    out << "{\"x\":" << at.n[0] << ",\"y\":" << at.n[1] << ",\"z\":" << at.n[2] << '}';
+}
+
+void animations(std::ostream& out, oCNpc* npc) {
+    // Inspect only the current visual. Do not initialize a distant NPC's model.
+    auto* visual = npc->GetVisual();
+    auto* model = visual ? visual->CastTo<zCModel>() : nullptr;
+    out << '[';
+    bool first = true;
+    if (model) {
+        for (int i = 0; i < model->numActiveAnis && i < zMDL_MAX_ANIS_PARALLEL; ++i) {
+            const auto* channel = model->aniChannels[i];
+            const auto* ani = channel ? channel->protoAni : nullptr;
+            if (!ani || !std::isfinite(channel->actFrame)) continue;
+            if (!first) out << ',';
+            first = false;
+            out << "{\"name\":" << text(ani->GetAniName()) << ",\"layer\":" << ani->layer
+                << ",\"frame\":" << channel->actFrame << ",\"frameCount\":" << ani->numFrames << '}';
+        }
+    }
+    out << ']';
+}
+
+oCItem* asItem(oCVob* vob) {
+    return vob ? vob->CastTo<oCItem>() : nullptr;
+}
+
+std::string itemName(oCItem* item) {
+    return item ? text(item->GetInstanceName()) : "null";
+}
+
+void itemSlots(std::ostream& out, oCNpc* npc) {
+    // Include empty slots so tests can distinguish them from absent mounts.
+    out << '{';
+    bool first = true;
+    for (int i = 0; i < npc->invSlot.GetNum(); ++i) {
+        auto* slot = npc->invSlot[i];
+        if (!slot || !slot->name.Length()) continue;
+        if (!first) out << ',';
+        first = false;
+        out << text(slot->name) << ':' << itemName(asItem(slot->vob));
+    }
+    out << '}';
+}
+
 void stats(std::ostream& out, oCNpc* npc) {
     auto p = npc->GetPositionWorld();
     out << "{\"hp\":" << npc->attribute[NPC_ATR_HITPOINTS]
@@ -98,21 +147,45 @@ void stats(std::ostream& out, oCNpc* npc) {
         << ",\"xp\":" << npc->experience_points
         << ",\"lp\":" << npc->learn_points
         << ",\"strength\":" << npc->attribute[NPC_ATR_STRENGTH]
+        << ",\"dexterity\":" << npc->attribute[NPC_ATR_DEXTERITY]
 #ifdef GOTHICTEST_G1
         << ",\"oneHanded\":" << npc->GetTalentValue(oCNpcTalent::NPC_TAL_1H)
+        << ",\"twoHanded\":" << npc->GetTalentValue(oCNpcTalent::NPC_TAL_2H)
+        << ",\"bow\":" << npc->GetTalentValue(oCNpcTalent::NPC_TAL_BOW)
+        << ",\"crossbow\":" << npc->GetTalentValue(oCNpcTalent::NPC_TAL_CROSSBOW)
 #else
         << ",\"oneHanded\":" << npc->GetHitChance(NPC_HITCHANCE_1H)
+        << ",\"twoHanded\":" << npc->GetHitChance(NPC_HITCHANCE_2H)
+        << ",\"bow\":" << npc->GetHitChance(NPC_HITCHANCE_BOW)
+        << ",\"crossbow\":" << npc->GetHitChance(NPC_HITCHANCE_CROSSBOW)
 #endif
         << ",\"active\":" << (npc->GetHomeWorld() == ogame->GetWorld())
         << ",\"swimming\":" << (npc->GetBodyState() == BS_SWIM)
         << ",\"bodyState\":" << npc->GetBodyState()
         << ",\"showVisual\":" << bool(npc->showVisual)
-        << ",\"castDynShadow\":" << int(npc->castDynShadow);
+        << ",\"castDynShadow\":" << int(npc->castDynShadow)
+        << ",\"direction\":";
+    direction(out, npc);
+    out << ",\"animations\":";
+    animations(out, npc);
+    out << ",\"slots\":";
+    itemSlots(out, npc);
     if (npc == player) {
-        const auto melee = player->GetEquippedMeleeWeapon();
-        const auto armor = player->GetEquippedArmor();
-        out << ",\"melee\":" << (melee ? text(melee->GetInstanceName()) : "null")
-            << ",\"armor\":" << (armor ? text(armor->GetInstanceName()) : "null");
+        auto* left = asItem(player->GetLeftHand());
+        auto* right = asItem(player->GetRightHand());
+        const int mode = player->GetWeaponMode();
+        auto* ranged = player->GetEquippedRangedWeapon();
+        // Drawing a bow or crossbow leaves its equipment slot empty.
+        if (!ranged && (mode == NPC_WEAPON_BOW || mode == NPC_WEAPON_CBOW)) {
+            if (left && (left->mainflag & ITM_CAT_FF)) ranged = left;
+            else if (right && (right->mainflag & ITM_CAT_FF)) ranged = right;
+        }
+        out << ",\"melee\":" << itemName(player->GetEquippedMeleeWeapon())
+            << ",\"ranged\":" << itemName(ranged)
+            << ",\"leftHand\":" << itemName(left)
+            << ",\"rightHand\":" << itemName(right)
+            << ",\"weaponMode\":" << mode
+            << ",\"armor\":" << itemName(player->GetEquippedArmor());
     }
     {
         out << ",\"aivar\":[";
@@ -141,7 +214,7 @@ void hud(std::ostream& out, zCView* view, int& count, int depth = 0) {
         hud(out, child, count, depth + 1);
 }
 
-void state(std::ostream& out, int frame) {
+void state(std::ostream& out, int frame, const AlphaStats& alpha) {
     int day, hour, minute;
     ogame->GetTime(day, hour, minute);
     auto focus = player->GetFocusNpc();
@@ -161,8 +234,11 @@ void state(std::ostream& out, int frame) {
     }
     out << ']'
         << ",\"inventoryOpen\":" << bool(player->inventory2.IsOpen())
-        << ",\"dxFrame\":" << hasDxFrame()
-        << ",\"physics\":" << bool(player->physicsEnabled)
+        << ",\"dxFrame\":" << hasDxFrame();
+    alpha.append(out);
+    out << ",\"cameraDirection\":";
+    direction(out, zCCamera::activeCam ? zCCamera::activeCam->connectedVob : nullptr);
+    out << ",\"physics\":" << bool(player->physicsEnabled)
         << ",\"staticCollision\":" << bool(player->collDetectionStatic)
         << ",\"dynamicCollision\":" << bool(player->collDetectionDynamic)
         << ",\"focus\":" << (focus ? text(focus->GetInstanceName()) : "null")
@@ -237,11 +313,26 @@ Reply inspectMenu(oCMenu_Log* journal, JournalFocus focus) {
             option = ",\"value\":" + std::to_string(static_cast<zCMenuItemSlider*>(control)->GetValue());
     }
     return {"{\"name\":" + text(active->GetName()) +
+        ",\"inGame\":" + (zCMenu::inGameMenu ? "true" : "false") +
         ",\"item\":" + (item ? text(item->GetName()) : "null") +
         ",\"label\":" + (item ? text(item->GetText(0)) : "null") + option + scene + "}"};
 }
 
-Reply inspect(const Command& command, int frame) {
+AlphaStats readAlphaStats() {
+    AlphaStats result;
+    if (!zrenderer) return result;
+    zTRnd_Stats stats;
+    // The SDK constructor is empty. Detect a renderer leaving the field untouched.
+    stats.numAlphaPolys = -1;
+    zrenderer->GetStatistics(stats);
+    if (stats.numAlphaPolys >= 0) result.numAlphaPolys = stats.numAlphaPolys;
+#ifndef GOTHICTEST_G1
+    result.alphaLimitReached = zrenderer->GetAlphaLimitReached() != 0;
+#endif
+    return result;
+}
+
+Reply inspect(const Command& command, int frame, const AlphaStats& alpha) {
     std::ostringstream out;
     out << std::boolalpha;
     out.precision(9);
@@ -250,7 +341,7 @@ Reply inspect(const Command& command, int frame) {
     } else if (command.action == Action::Journal) {
         journal(out, command.name);
     } else if (command.action == Action::State) {
-        state(out, frame);
+        state(out, frame, alpha);
     } else {
         const int id = parser->GetIndex(zSTRING(command.name.c_str()));
         auto symbol = id >= 0 ? parser->GetSymbol(id) : nullptr;

@@ -48,12 +48,15 @@ Command parse(const std::string& line) {
         return {Action::Walk, {}, number(third, 30, 1000), coord(arg), coord(count)};
     }
     if (input >> extra) throw std::invalid_argument("Too many arguments");
+    if (op == "mousemove")
+        return {Action::MouseMove, {}, 0, number(arg, -32768, 32767), number(count, -32768, 32767)};
     if (op == "menu") {
         if (arg == "advance") return {Action::Menu, arg, number(count, 1, 300)};
-        if (count.empty() && (arg == "open" || arg == "pause" || arg == "journal" ||
-            arg == "UP" || arg == "DOWN" || arg == "LEFT" || arg == "RIGHT" || arg == "ENTER" || arg == "ESC"))
+        if (count.empty() && (arg == "open" || arg == "pause" || arg == "escape" || arg == "journal" ||
+            arg == "UP" || arg == "DOWN" || arg == "LEFT" || arg == "RIGHT" ||
+            arg == "WHEELUP" || arg == "WHEELDOWN" || arg == "ENTER" || arg == "ESC"))
             return {Action::Menu, arg, 2};
-        throw std::invalid_argument("Expected menu open|pause|journal|UP|DOWN|LEFT|RIGHT|ENTER|ESC|advance FRAMES");
+        throw std::invalid_argument("Expected menu open|pause|escape|journal|UP|DOWN|LEFT|RIGHT|WHEELUP|WHEELDOWN|ENTER|ESC|advance FRAMES");
     }
     if (op == "waituntil")
         return {Action::WaitUntil, {}, number(arg, 0, 23) * 60 + number(count, 0, 59)};
@@ -95,6 +98,11 @@ Command parse(const std::string& line) {
         return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
     }
     if (!count.empty()) throw std::invalid_argument("Unexpected argument");
+    if (op == "inventory") {
+        if (arg.empty()) return {Action::InventorySelected};
+        validate(arg);
+        return {Action::InventorySelect, arg};
+    }
     if (op == "save") return {Action::Save, {}, number(arg, 1, 20)};
     if (op == "load") return {Action::Load, {}, number(arg, 1, 20)};
     if (op == "advance") return {Action::Advance, {}, number(arg, 1, 300)};
@@ -103,6 +111,7 @@ Command parse(const std::string& line) {
         return {Action::Journal, arg};
     }
     static const struct { const char* name; Action action; } named[] = {
+        {"keydown",Action::KeyDown}, {"keyup",Action::KeyUp},
         {"vob",Action::Vob}, {"npc",Action::Npc}, {"item",Action::Item}, {"global",Action::Global},
         {"distance",Action::Distance}, {"talk",Action::Talk},
         {"choose",Action::Choose}, {"knows",Action::Knows}, {"offers",Action::Offers},
