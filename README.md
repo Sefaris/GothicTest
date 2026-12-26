@@ -39,6 +39,10 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 Both editions require Union and use the same x86 DLL. The bridge detects the engine at startup and communicates with the runner over [protocol 1](docs/protocol.md).
 
+GothicTest 0.1.10 and runner 0.1.13 support [loading screen capture](docs/protocol.md#loading-screen-capture). Use `game.newGame({ loadingScreenshots: true })` or `game.load(slot, { loadingScreenshots: true })`. Add `recordLoading: true` to include progress redraws in an active recording.
+
+The same versions support the [character screen and F2 console](docs/protocol.md#character-screen). Send each key separately. Read `game_testmode` after closing the character screen and `consoleOpen` after F2.
+
 GothicTest 0.1.9 and runner 0.1.12 add [mouse wheel input during gameplay](docs/protocol.md#commands). Use `game.mouse.move(dx, dy)` to point at a custom panel, then `game.mouse.wheel('down')` or `game.mouse.wheel('up')` to scroll one notch.
 
 GothicTest 0.1.8 and runner 0.1.11 add [shutdown diagnostics](docs/protocol.md#shutdown-diagnostics) on Windows. Use `--headless --minidump` to capture a local dump if the game encounters an access violation while quitting.

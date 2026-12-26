@@ -1,7 +1,7 @@
 #pragma once
 
 // Compile the adapter once per SDK. Only the matching hook space is active.
-// Addresses follow zInput_Win32.h, oInformationManager.h and oGameManager.h.
+// Addresses follow zInput_Win32.h, oInformationManager.h, oGameManager.h, zMenu.h and zViewProgressbar.h.
 #ifdef GOTHICTEST_G1
 #define GT_API Gothic_I_Classic
 #define GT_VARIANT classic
@@ -19,13 +19,13 @@ int escapeMenuMode(GT_API::CGameManager& manager);
 
 struct HookAddresses {
     unsigned long keyPressed, getState, getToggled, cameraRefresh, getMousePos, menu, video;
-    unsigned long keyToggled, mouseLeft, mouseMiddle, mouseRight;
+    unsigned long keyToggled, mouseLeft, mouseMiddle, mouseRight, menuRun, progressDraw;
 };
 #ifdef GOTHICTEST_G1
 inline constexpr HookAddresses addresses{0x004C87A0, 0x004C8310, 0x004C8630, 0x0072C880, 0x004C8BD0, 0x004279F0, 0x00429B80,
-    0x004C87B0, 0x004C8C30, 0x004C8C40, 0x004C8C50};
+    0x004C87B0, 0x004C8C30, 0x004C8C40, 0x004C8C50, 0x004CEC30, 0x00469F30};
 #else
 inline constexpr HookAddresses addresses{0x004D51C0, 0x004D4D30, 0x004D5020, 0x00661590, 0x004D5730, 0x004292D0, 0x0042B940,
-    0x004D51D0, 0x004D5790, 0x004D57A0, 0x004D57B0};
+    0x004D51D0, 0x004D5790, 0x004D57A0, 0x004D57B0, 0x004DB9A0, 0x0046F300};
 #endif
 } // namespace gothicTest::GT_VARIANT

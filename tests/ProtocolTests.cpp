@@ -6,6 +6,7 @@
 #include "AudioBuffer.hpp"
 #include "AlphaStats.hpp"
 #include "HeldInput.hpp"
+#include "LoadingCapture.hpp"
 
 #include <sstream>
 #include <stdexcept>
@@ -14,6 +15,30 @@
 using namespace gothicTest;
 
 int main() {
+    const auto fresh = parse("loadframes 0 0,50,100");
+    const auto saved = parse("loadframes 13 10,75 video");
+    const auto movie = parse("loadframes 1 - video");
+    if (fresh.action != Action::NewGame || fresh.recordLoading ||
+        fresh.loadingTargets != std::vector<int>{0, 50, 100} ||
+        saved.action != Action::Load || saved.number != 13 || !saved.recordLoading ||
+        saved.loadingTargets != std::vector<int>{10, 75} ||
+        !movie.recordLoading || !movie.loadingTargets.empty() ||
+        parse("loadshot 7").action != Action::LoadingShot || parse("loadshot 1").number != 1)
+        return 41;
+    for (const auto invalid : {"loadframes 0", "loadframes 0 -", "loadframes 0 0,", "loadframes 1 101",
+        "loadframes 1 -1", "loadframes 21 50", "loadframes 0 20,10", "loadframes 0 20,20",
+        "loadframes 0 1,2,3,4,5,6,7,8,9", "loadframes 1 50 shot", "loadframes 0 0 video extra",
+        "loadshot", "loadshot 8", "loadshot -1", "loadshot 0 extra"}) {
+        try { parse(invalid); return 42; } catch (const std::invalid_argument&) {}
+    }
+    if (!preferLoadingFrame(0, -1, 2) || preferLoadingFrame(0, 2, 2) ||
+        !preferLoadingFrame(100, 97, 97) || !preferLoadingFrame(50, 45, 52) ||
+        preferLoadingFrame(50, 48, 52) || preferLoadingFrame(50, 49, 56)) return 43;
+    for (const std::string key : {"B", "C", "M", "A", "R", "V", "I", "N", "4", "2", "F2", "ESCAPE"}) {
+        const auto press = parse("key " + key + " 1");
+        if (press.action != Action::Key || press.keys != std::vector<std::string>{key} || press.number != 1)
+            throw std::runtime_error("Invalid character screen key");
+    }
     const auto motion = parse("mousemove -32 17");
     const auto up = parse("mousewheel UP"), down = parse("mousewheel DOWN");
     if (up.action != Action::MouseWheel || up.number != 1 || up.x || up.z ||

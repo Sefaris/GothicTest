@@ -29,7 +29,8 @@ int keyCode(const std::string& name) {
     static const struct { const char* name; int code; } keys[] = {
         {"W",KEY_W}, {"A",KEY_A}, {"S",KEY_S}, {"D",KEY_D}, {"E",KEY_E},
         {"Q",KEY_Q}, {"R",KEY_R}, {"I",KEY_I}, {"L",KEY_L}, {"M",KEY_M},
-        {"U",KEY_U}, {"J",KEY_J}, {"X",KEY_X}, {"INSERT",KEY_INSERT},
+        {"U",KEY_U}, {"J",KEY_J}, {"X",KEY_X}, {"B",KEY_B}, {"V",KEY_V}, {"N",KEY_N},
+        {"C",KEY_C}, {"4",KEY_4}, {"ESCAPE",KEY_ESCAPE}, {"INSERT",KEY_INSERT}, {"F2",KEY_F2},
         {"MOUSE_LEFT",MOUSE_BUTTONLEFT}, {"MOUSE_RIGHT",MOUSE_BUTTONRIGHT}, {"MOUSE_MIDDLE",MOUSE_BUTTONMID},
         {"UP",KEY_UP}, {"DOWN",KEY_DOWN}, {"LEFT",KEY_LEFT}, {"RIGHT",KEY_RIGHT},
         {"ENTER",KEY_RETURN}, {"TAB",KEY_TAB}, {"SPACE",KEY_SPACE},

@@ -30,6 +30,31 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "loadframes") {
+        const int slot = number(arg, 0, 20);
+        Command command{slot ? Action::Load : Action::NewGame, {}, slot};
+        std::string option;
+        input >> option;
+        if ((!option.empty() && option != "video") || input >> extra)
+            throw std::invalid_argument("Expected loadframes SLOT TARGETS [video]");
+        command.recordLoading = option == "video";
+        if (count != "-") {
+            std::size_t start = 0;
+            while (true) {
+                const auto end = count.find(',', start);
+                const int target = number(count.substr(start, end - start), 0, 100);
+                auto& targets = command.loadingTargets;
+                if (targets.size() == 8 || (!targets.empty() && target <= targets.back()))
+                    throw std::invalid_argument("Expected up to eight increasing percentages");
+                targets.push_back(target);
+                if (end == std::string::npos) break;
+                start = end + 1;
+            }
+        } else if (!command.recordLoading) {
+            throw std::invalid_argument("Missing loading capture targets");
+        }
+        return command;
+    }
     if (op == "startvideo") {
         std::string option;
         input >> option;
@@ -110,6 +135,7 @@ Command parse(const std::string& line) {
     }
     if (op == "save") return {Action::Save, {}, number(arg, 1, 20)};
     if (op == "load") return {Action::Load, {}, number(arg, 1, 20)};
+    if (op == "loadshot") return {Action::LoadingShot, {}, number(arg, 0, 7)};
     if (op == "advance") return {Action::Advance, {}, number(arg, 1, 300)};
     if (op == "journal") {
         if (!arg.empty()) validate(arg);

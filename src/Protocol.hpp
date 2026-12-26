@@ -10,7 +10,8 @@ enum class Action {
     Goto, Place, Walk, Distance, Give, Talk, Choose, Knows, Offers, Skip, Journal,
     TradeStock, TradeBuy, TradeSell, TradeOffer, TradeRequest, TradeAccept, TradeReset, TradeClose,
     Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob,
-    StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected
+    StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected,
+    LoadingShot
 };
 
 struct Command {
@@ -20,6 +21,8 @@ struct Command {
     int x = 0, z = 0;
     bool audio = false;
     std::vector<std::string> keys{};
+    std::vector<int> loadingTargets{};
+    bool recordLoading = false;
 };
 
 struct Reply {

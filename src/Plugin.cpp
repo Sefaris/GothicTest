@@ -1,6 +1,8 @@
 #include "Channel.hpp"
 #include "Dialogue.hpp"
 #include "Input.hpp"
+#include "LoadingCapture.hpp"
+#include "DxCapture.hpp"
 #include "Session.hpp"
 #include <optional>
 #include <stdexcept>
@@ -108,6 +110,25 @@ void __fastcall mousePosition(zCInput_Win32* input, void* edx, float& x, float& 
     y *= gain;
 }
 
+void __fastcall progressDraw(zCViewProgressBar*, void*);
+auto originalProgressDraw = on(addresses.progressDraw, &progressDraw);
+void __fastcall progressDraw(zCViewProgressBar* bar, void* edx) {
+    auto* loading = LoadingCapture::active();
+    if (!loading || !ogame || !ogame->load_screen || bar != ogame->progressBar)
+        return originalProgressDraw(bar, edx);
+    const int percent = bar->percent;
+    FrameCapture frame(true);
+    originalProgressDraw(bar, edx);
+    loading->record(percent);
+}
+
+int __fastcall menuRun(zCMenu*, void*);
+auto originalMenuRun = on(addresses.menuRun, &menuRun);
+int __fastcall menuRun(zCMenu* menu, void* edx) {
+    if (const auto result = Session::runStatus(*menu)) return *result;
+    return originalMenuRun(menu, edx);
+}
+
 // The game manager chooses the menu mode when handling Esc. Capture its
 // synchronous Menu call before it enters the blocking menu loop.
 struct EscapeRequest {
@@ -128,11 +149,14 @@ void __fastcall menu(CGameManager* manager, void* edx, int save) {
         strspn(id, "0123456789abcdef") != 32) return originalMenu(manager, edx, save);
 
     static bool started = false;
+    // A raw Escape can dismiss an overlay. Opening the pause menu uses
+    // the separate escapeRequest path above, never a second test session.
+    if (started && KeyHold::pressed(KEY_ESCAPE)) return;
     if (started) { manager->exitGame = 1; return; }
     started = true;
     try {
         Channel channel(id);
-        if (Session(*manager).serve(channel)) {
+        if (Session(*manager, channel).serve()) {
             manualPlay = true;
             return;
         }

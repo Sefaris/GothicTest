@@ -108,11 +108,25 @@ These are ZenGin values. A replacement renderer can bypass the engine's alpha po
 
 Use `X` for the physical X key. The three key commands also accept `MOUSE_LEFT`, `MOUSE_MIDDLE` and `MOUSE_RIGHT`. Keys bound to the same action keep the action active until the last release. Motion goes to ZenGin's mouse queries and leaves the desktop pointer alone.
 
+### Loading screen capture
+
+From 0.1.10, `loadframes SLOT TARGETS [video]` uses the normal world entry path with optional capture. Slot 0 starts a new game. Other values select an existing save. Supply one to eight increasing integer percentages separated by commas, such as `0,50,100`. Use `-` for video alone. The optional `video` flag requires an active recording. PNG targets require screenshot capture enabled. Use the same timeout as for `load`.
+
+The response contains the ordinary ready snapshot in `state`, the total progress redraw count in `draws` and an array of actual `percentages` in target order. For example, `loadframes 0 0,50,100` can return `[0,51,98]` in `percentages`. Retrieve each buffered frame once with `loadshot INDEX` (zero-based), using the same response format as `shot`. A new load clears unread images.
+
+The bridge samples the active game's loading bar at `zCViewProgressBar::Draw`. Endpoints 0 and 100 mean first and last draw. Other targets use the nearest percentage with ties going to the first match. Targets can share a draw. If the bar never draws, the capture command returns an error. Video includes one frame per draw at the selected FPS, independent of simulation ticks and elapsed load time.
+
+### Character screen
+
+From 0.1.10, `key`, `keydown` and `keyup` accept `B`, `C`, `V`, `N`, `F2`, `4` and `ESCAPE` in addition to the earlier keys. Send one command per letter. With default bindings, use B, M, A, R, V, I, N, B, then F2. Use ESCAPE to dismiss the console and B, 4, 2, B to disable test mode. Use `menu escape` to open the pause menu.
+
+While the native character screen is open, `advance` renders the screen and keeps the world paused. Keyboard commands, `state`, `npc`, `global`, `item`, screenshots and video remain available. The engine processes the code before the closing key returns its snapshot. A load, new game, handoff or quit first unwinds the native screen. Mods that replace this screen handle the same input through their own callbacks.
+
 ### Video recording
 
 These commands extend protocol 1. The greeting, framing and existing commands remain compatible with older clients. Earlier DLLs return an unknown command error on `startvideo`. The bridge adds `.mp4` to a 1–96 character stem starting with a digit and containing only ASCII letters, digits, underscores and hyphens. The client supplies the directory through the environment and the bridge rejects existing files.
 
-You can start recording before loading a world. The bridge records every subsequent gameplay and menu render, including those inside a single command. Breakpoints, state queries, screenshots and world loading add no frames. Render at least once and send `stopvideo` before reusing the process, handing off control or quitting. A second start, a stop without a start and an empty clip return errors.
+You can start recording before loading a world. The bridge records every subsequent gameplay and menu render, including those inside a single command. Breakpoints, state queries, screenshots and ordinary loads add no frames. Use `loadframes` with `video` to include progress redraws. Render at least once and send `stopvideo` before reusing the process, handing off control or quitting. A second start, a stop without a start and an empty clip return errors.
 
 To record exactly four seconds of the title menu, open it before starting the clip.
 
@@ -161,7 +175,8 @@ bridge → true
 
 The snapshot contains world time, the hero, focus, HUD text, dialogue and merchant state, collision flags and capture readiness. Character coordinates use X and Z as the horizontal plane and Y as height. The following protocol 1 additions may be absent from older bridges.
 
-- Both `hero` and `npc ID` entries include `dexterity`. The `oneHanded`, `twoHanded`, `bow` and `crossbow` values are talent values in Classic and hit chances in Night of the Raven.
+- `game_testmode` is the integer from `oCGame`. `consoleOpen` reports whether the active ZenGin console is visible. Both fields are absent before 0.1.10.
+- Both `hero` and `npc ID` entries include the current `dexterity` from `attribute[NPC_ATR_DEXTERITY]`, independent of script values in `aivar`. The `oneHanded`, `twoHanded`, `bow` and `crossbow` values are talent values in Classic and hit chances in Night of the Raven.
 - `direction` is the character's forward vector in world space. Top-level `cameraDirection` is the active camera's forward vector. Each has `x`, `y`, `z` components or is `null` if unavailable.
 - `animations` contains active model channels with `name`, `layer`, fractional `frame` and prototype `frameCount`. Multiple channels can overlap. A missing model yields an empty array.
 - `slots` maps each native inventory slot name to an item instance or `null` for an empty or non-item slot. This includes mod-defined slots. An absent key means the slot was absent. Visual attachments outside the inventory are not items.

@@ -47,6 +47,12 @@ void silenceGame() {
     if (zmusic) zmusic->SetVolume(0.0f);
 }
 
+// An open console otherwise tries to detach its view after the screen is gone.
+void hideConsole() {
+    if (auto* console = zCConsole::cur_console; console && console->IsVisible())
+        console->Hide();
+}
+
 struct TestViews {
     int previous = zoptions->ReadBool("GAME", "animatedWindows", 1);
     TestViews() { zoptions->WriteBool("GAME", "animatedWindows", 0, 1); }
@@ -58,14 +64,17 @@ struct TestViews {
 };
 }
 
-Session::Session(CGameManager& manager) : manager_(manager) {}
+Session::Session(CGameManager& manager, Channel& channel) : manager_(manager), channel_(channel) {}
 Session::~Session() = default;
 
-bool Session::serve(Channel& channel) {
+bool Session::serve() {
     TestViews views;
     struct MenuCleanup {
         Session& session;
-        ~MenuCleanup() { session.closeMenus(); }
+        ~MenuCleanup() {
+            hideConsole();
+            session.closeMenus();
+        }
     } cleanup{*this};
     char multiplier[2]{};
     if (GetEnvironmentVariableA("GOTHIC_TEST_SPEED", multiplier, 2) == 1)
@@ -82,20 +91,21 @@ bool Session::serve(Channel& channel) {
     char captureSetting[2]{};
     capture_ = GetEnvironmentVariableA("GOTHIC_TEST_CAPTURE", captureSetting, 2) != 1 || captureSetting[0] != '0';
     if (capture_) initDxCapture();
-    channel.send({GetModuleHandleW(L"MultiProcess.asi")
+    channel_.send({GetModuleHandleW(L"MultiProcess.asi")
         ? "{\"protocol\":1,\"multiProcess\":true}"
         : "{\"protocol\":1,\"multiProcess\":false}"});
     std::string line;
-    while (!manager_.exitGame && channel.receive(line)) {
+    while (!manager_.exitGame && (deferred_ || channel_.receive(line))) {
         Reply reply;
         try {
-            const auto command = parse(line);
+            const auto command = deferred_ ? std::move(*deferred_) : parse(line);
+            deferred_.reset();
             if (command.action == Action::Quit) {
                 // This session bypasses the menu's normal "Quit" command.
                 zoptions->WriteBool("INTERNAL", "gameAbnormalExit", 0, 0);
                 zoptions->Save("Gothic.ini");
                 traceShutdown();
-                channel.send({"true"});
+                channel_.send({"true"});
                 return false;
             }
             if (command.action == Action::Play) {
@@ -114,14 +124,15 @@ bool Session::serve(Channel& channel) {
                     zinput->ClearKeyBuffer();
                     zinput->SetDeviceEnabled(zINPUT_MOUSE, 1);
                 }
-                channel.send({"true"});
+                channel_.send({"true"});
                 return true;
             }
             reply = run(command);
+            if (deferred_) continue;
         } catch (const std::exception& e) {
             reply.json = "{\"error\":" + quote(e.what()) + "}";
         }
-        channel.send(reply);
+        channel_.send(reply);
     }
     return false;
 }
@@ -143,12 +154,15 @@ void Session::advance(int count) {
         if (live && !pumpMessages()) manager_.exitGame = 1;
         if (!ogame || !player || !ogame->GetGameWorld() || manager_.exitGame)
             throw std::runtime_error("Session lost");
-        if (loaded_ && ogame->IsOnPause()) ogame->Unpause();
-        if (skippingSpeech()) alignDialogueTurn();
+        if (!status_ && loaded_ && ogame->IsOnPause()) ogame->Unpause();
+        if (!status_ && skippingSpeech()) alignDialogueTurn();
         renderFrame(capture_ && i == renders - 1, recording, [this] {
-            ogame->Render();
-            alpha_ = readAlphaStats();
-            ogame->RenderBlit();
+            if (status_) status_->Render();
+            else {
+                ogame->Render();
+                alpha_ = readAlphaStats();
+                ogame->RenderBlit();
+            }
             KeyHold::endFrame();
         });
         // Audio capture paces the renderer from the game's real-time mix.
@@ -161,6 +175,7 @@ void Session::advance(int count) {
 }
 
 void Session::load(int slot) {
+    hideConsole();
     held_.clear();
     const bool fresh = slot == 0;
     int playTime = 0;
@@ -264,16 +279,35 @@ Reply Session::run(const Command& command) {
     }
     if (pausedMenu_ && command.action != Action::Shot)
         throw std::runtime_error("Press ESC to resume gameplay first");
-    if (command.action == Action::NewGame) load(0);
-    if (command.action == Action::Load) load(command.number);
+    if (command.action == Action::NewGame || command.action == Action::Load) {
+        loading_.reset();
+        if (command.recordLoading && !video_)
+            throw std::runtime_error("Call game.startVideo() before recording a load");
+        if (!command.loadingTargets.empty() && !capture_)
+            throw std::runtime_error("Screenshots disabled for this run");
+        std::unique_ptr<LoadingCapture> pending;
+        if (command.recordLoading || !command.loadingTargets.empty())
+            pending = std::make_unique<LoadingCapture>(command.loadingTargets,
+                command.recordLoading ? video_.get() : nullptr);
+        load(command.number);
+        if (pending) {
+            auto result = pending->finish(inspect({Action::State}, frame_, alpha_));
+            loading_ = std::move(pending);
+            return result;
+        }
+    }
     if ((command.action != Action::Shot || menus_.empty()) &&
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
     case Action::Save: save(command.number); break;
+    case Action::LoadingShot:
     case Action::Shot: {
         if (!capture_) throw std::runtime_error("Screenshots disabled for this run");
-        auto frame = beforePause_ && !pausedMenu_ ? *beforePause_ : capture();
+        if (command.action == Action::LoadingShot && !loading_)
+            throw std::runtime_error("Loading screenshot unavailable");
+        auto frame = command.action == Action::LoadingShot ? loading_->take(command.number)
+            : beforePause_ && !pausedMenu_ ? *beforePause_ : capture();
         return {"{\"width\":" + std::to_string(frame.width) + ",\"height\":" +
                 std::to_string(frame.height) + "}", std::move(frame.pixels)};
     }
@@ -362,29 +396,15 @@ Reply Session::run(const Command& command) {
         advance(1);
         break;
     }
-    case Action::KeyDown: {
-        const int code = keyCode(command.name);
-        auto key = std::make_unique<KeyHold>(code);
-        key->dispatch();
-        advance(1);
-        held_.emplace(code, std::move(key));
+    case Action::KeyDown:
+    case Action::Key:
+        dispatchKeys(command);
+        if (deferred_) return {};
         break;
-    }
     case Action::KeyUp:
         if (!held_.erase(keyCode(command.name))) throw std::invalid_argument("Input is not held");
         advance(1);
         break;
-    case Action::Key: {
-        {
-            std::vector<int> codes;
-            for (const auto& name : command.keys) codes.push_back(keyCode(name));
-            KeyHold keys(std::move(codes));
-            keys.dispatch();
-            advance(command.number);
-        }
-        advance(1);
-        break;
-    }
     case Action::Advance: advance(command.number); break;
     case Action::NewGame:
     case Action::Load: break;

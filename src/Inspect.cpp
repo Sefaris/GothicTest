@@ -234,6 +234,8 @@ void state(std::ostream& out, int frame, const AlphaStats& alpha) {
     }
     out << ']'
         << ",\"inventoryOpen\":" << bool(player->inventory2.IsOpen())
+        << ",\"game_testmode\":" << ogame->game_testmode
+        << ",\"consoleOpen\":" << (zCConsole::cur_console && zCConsole::cur_console->IsVisible())
         << ",\"dxFrame\":" << hasDxFrame();
     alpha.append(out);
     out << ",\"cameraDirection\":";

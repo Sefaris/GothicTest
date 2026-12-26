@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.10](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.10) — 2026-12-26
+
+Use [runner 0.1.13](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.13) or later for loading screen capture and the character screen and console keys.
+
+- Capture progress bar redraws during new games and save loads. Return selected frames with actual percentages and optionally write each draw to the current MP4. Ordinary loads still skip capture.
+- Accept `B`, `C`, `V`, `N`, `F2`, `4` and `ESCAPE`. Step the native character screen while it waits for input. Gothic evaluates the typed code when the screen closes.
+- Report the raw `game_testmode` value and `consoleOpen` independently in gameplay snapshots.
+- Hide the console before loading a world or ending a session to prevent an access violation during console teardown.
+
 ## [0.1.9](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.9) — 2026-12-26
 
 Use [runner 0.1.12](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.12) or later for `game.mouse.wheel()`.

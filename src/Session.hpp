@@ -4,6 +4,7 @@
 #include "Frame.hpp"
 #include "Input.hpp"
 #include "JournalMenu.hpp"
+#include "LoadingCapture.hpp"
 #include "Protocol.hpp"
 #include "Playback.hpp"
 #include "VideoRecorder.hpp"
@@ -18,12 +19,19 @@ namespace gothicTest::GT_VARIANT {
 
 class Session {
 public:
-    explicit Session(GT_API::CGameManager& manager);
+    Session(GT_API::CGameManager& manager, Channel& channel);
     ~Session();
-    bool serve(Channel& channel);
+    bool serve();
+    static std::optional<int> runStatus(GT_API::zCMenu& menu);
 private:
     Reply run(const Command& command);
     GT_API::CGameManager& manager_;
+    Channel& channel_;
+    std::optional<Command> deferred_;
+    GT_API::zCMenu* status_ = nullptr;
+    void dispatchKeys(const Command& command);
+    void renderKeys(std::unique_ptr<KeyHold>& pulse, int frames);
+    void statusLoop(GT_API::zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int frames);
     bool loaded_ = false;
     bool capture_ = true;
     bool visible_ = false;
@@ -32,6 +40,7 @@ private:
     AlphaStats alpha_;
     std::map<int, std::unique_ptr<KeyHold>> held_;
     std::unique_ptr<VideoRecorder> video_;
+    std::unique_ptr<LoadingCapture> loading_;
     struct MenuEntry {
         GT_API::zCMenu* screen;
         int selection = -1;
