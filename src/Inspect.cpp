@@ -3,6 +3,7 @@
 #include "DxCapture.hpp"
 #include "Dialogue.hpp"
 #include "Trade.hpp"
+#include <array>
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
@@ -19,12 +20,55 @@ unsigned gameCodePage() {
     return codePage(language);
 }
 
-std::string text(zSTRING value) {
+using FontMap = std::array<std::wstring, 256>;
+
+FontMap readFontMap() {
+    FontMap table;
+    char values[4096]{};
+    const auto size = GetEnvironmentVariableA("GOTHIC_TEST_TEXT_MAP", values, sizeof values);
+    if (!size || size >= sizeof values) return table;
+    std::istringstream input(values);
+    unsigned byte, point;
+    char separator;
+    while (input >> byte >> separator >> point) {
+        if (separator != '=' || byte == 0 || byte > 255 || point > 0x10ffff ||
+            (point >= 0xd800 && point <= 0xdfff)) throw std::invalid_argument("Invalid game text map");
+        if (point <= 0xffff) table[byte] = static_cast<wchar_t>(point);
+        else {
+            point -= 0x10000;
+            table[byte] += static_cast<wchar_t>(0xd800 + (point >> 10));
+            table[byte] += static_cast<wchar_t>(0xdc00 + (point & 1023));
+        }
+    }
+    return table;
+}
+
+// Only map display strings. Never change script identifiers or command names.
+std::string text(zSTRING value, bool display = false) {
     if (!value.Length()) return "\"\"";
     static const unsigned encoding = gameCodePage();
-    const auto size = MultiByteToWideChar(encoding, 0, value.ToChar(), value.Length(), nullptr, 0);
-    std::wstring chars(size, 0);
-    MultiByteToWideChar(encoding, 0, value.ToChar(), value.Length(), chars.data(), size);
+    static const FontMap table = readFontMap();
+    const auto* raw = value.ToChar();
+    std::wstring chars;
+    const auto append = [&](int start, int count) {
+        if (count < 1) return;
+        const auto offset = chars.size();
+        chars.resize(offset + count);
+        const auto length = MultiByteToWideChar(encoding, 0, raw + start, count, chars.data() + offset, count);
+        chars.resize(offset + length);
+    };
+    int start = 0;
+    if (display) {
+        for (int i = 0; i < value.Length(); ++i) {
+            const auto& mapped = table[static_cast<unsigned char>(raw[i])];
+            if (mapped.empty()) continue;
+            append(start, i - start);
+            chars += mapped;
+            start = i + 1;
+        }
+    }
+    append(start, value.Length() - start);
+    const int size = int(chars.size());
     const int bytes = WideCharToMultiByte(CP_UTF8, 0, chars.data(), size, nullptr, 0, nullptr, nullptr);
     std::string utf8(bytes, 0);
     WideCharToMultiByte(CP_UTF8, 0, chars.data(), size, utf8.data(), bytes, nullptr, nullptr);
@@ -72,7 +116,7 @@ void journal(std::ostream& out, const std::string& symbol) {
         if (!first) out << ',';
         first = false;
         const int status = topic->m_enuStatus;
-        out << "{\"title\":" << text(topic->m_strDescription)
+        out << "{\"title\":" << text(topic->m_strDescription, true)
             << ",\"section\":\"" << (topic->m_enuSection == oCLogTopic::zELogSection_Notes ? "note" : "mission")
             << "\",\"status\":\"" << (status >= 0 && status < 5 ? statuses[status] : "unknown")
             << "\",\"entries\":[";
@@ -81,7 +125,7 @@ void journal(std::ostream& out, const std::string& symbol) {
             if (!it->data) continue;
             if (!firstEntry) out << ',';
             firstEntry = false;
-            out << text(it->data->m_strDescription);
+            out << text(it->data->m_strDescription, true);
         }
         out << "]}";
     }
@@ -108,7 +152,8 @@ void animations(std::ostream& out, oCNpc* npc) {
             if (!first) out << ',';
             first = false;
             out << "{\"name\":" << text(ani->GetAniName()) << ",\"layer\":" << ani->layer
-                << ",\"frame\":" << channel->actFrame << ",\"frameCount\":" << ani->numFrames << '}';
+                << ",\"frame\":" << channel->actFrame << ",\"frameCount\":" << ani->numFrames
+                << ",\"isFadingOut\":" << bool(channel->isFadingOut) << '}';
         }
     }
     out << ']';
@@ -166,6 +211,14 @@ void stats(std::ostream& out, oCNpc* npc) {
         << ",\"castDynShadow\":" << int(npc->castDynShadow)
         << ",\"direction\":";
     direction(out, npc);
+    out << ",\"head\":" << (npc->head_visualName.Length() ? text(npc->head_visualName) : "null")
+        << ",\"faceTex\":" << npc->head_TexVarNr << ",\"bodyTex\":" << npc->body_TexVarNr
+        << ",\"hitChance\":[";
+#ifndef GOTHICTEST_G1
+    for (int i = 0; i < NPC_HITCHANCE_MAX; ++i)
+        out << (i ? "," : "") << npc->hitChance[i];
+#endif
+    out << ']';
     out << ",\"animations\":";
     animations(out, npc);
     out << ",\"slots\":";
@@ -207,7 +260,7 @@ void hud(std::ostream& out, zCView* view, int& count, int depth = 0) {
     for (auto node = view->textLines.next; node && count < 128; node = node->next) {
         if (node->data && node->data->text.Length()) {
             if (count++) out << ',';
-            out << text(node->data->text);
+            out << text(node->data->text, true);
         }
     }
     for (auto child = view->childs.root; child && count < 128; child = child->next)
@@ -230,12 +283,14 @@ void state(std::ostream& out, int frame, const AlphaStats& alpha) {
     if (selecting()) {
         auto& lines = d.DlgChoice->ListTextLines;
         for (int i = 0; i < lines.GetNum(); ++i)
-            out << (i ? "," : "") << text(lines[i]->Text);
+            out << (i ? "," : "") << text(lines[i]->Text, true);
     }
     out << ']'
         << ",\"inventoryOpen\":" << bool(player->inventory2.IsOpen())
         << ",\"game_testmode\":" << ogame->game_testmode
         << ",\"consoleOpen\":" << (zCConsole::cur_console && zCConsole::cur_console->IsVisible())
+        << ",\"consoleInput\":" << (zCConsole::cur_console && zCConsole::cur_console->IsVisible()
+            ? text(zCConsole::cur_console->instr) : "null")
         << ",\"dxFrame\":" << hasDxFrame();
     alpha.append(out);
     out << ",\"cameraDirection\":";
@@ -267,6 +322,25 @@ zCMenuItem* selectedOption(zCMenu& menu) {
     return item->GetType() == MENU_ITEM_CHOICEBOX || item->GetType() == MENU_ITEM_SLIDER ? item : nullptr;
 }
 
+void typeConsole(const std::string& utf8) {
+    auto* console = zCConsole::cur_console;
+    if (!console || !console->IsVisible()) throw std::runtime_error("Open the console first");
+    const auto encoding = gameCodePage();
+    const auto page = encoding == CP_ACP ? GetACP() : encoding;
+    std::wstring chars(utf8.size(), 0);
+    const auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+        int(utf8.size()), chars.data(), int(chars.size()));
+    if (!length) throw std::invalid_argument("Invalid UTF-8 console text");
+    BOOL lossy = FALSE;
+    char bytes[256]{};
+    const auto count = WideCharToMultiByte(page, page == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS,
+        chars.data(), length, bytes, 255, nullptr, page == CP_UTF8 ? nullptr : &lossy);
+    if (!count || lossy) throw std::invalid_argument("Console text unavailable in the game code page");
+    if (console->instr.Length() + count > 255) throw std::invalid_argument("Console line too long");
+    console->instr += bytes;
+    console->ShowInput();
+}
+
 Reply inspectMenu(oCMenu_Log* journal, JournalFocus focus) {
     auto* active = zCMenu::GetActive();
     if (!active) throw std::runtime_error("No active menu");
@@ -287,7 +361,10 @@ Reply inspectMenu(oCMenu_Log* journal, JournalFocus focus) {
         data << ",\"scene\":{\"world\":" << text(world->worldName)
              << ",\"actor\":" << text(actor->GetInstanceName())
              << ",\"armor\":" << (armor ? text(armor->GetInstanceName()) : "null")
-             << ",\"x\":" << p.n[0] << ",\"y\":" << p.n[1] << ",\"z\":" << p.n[2] << "}";
+             << ",\"melee\":" << itemName(actor->GetEquippedMeleeWeapon())
+             << ",\"slots\":";
+        itemSlots(data, actor);
+        data << ",\"x\":" << p.n[0] << ",\"y\":" << p.n[1] << ",\"z\":" << p.n[2] << "}";
         scene = data.str();
     }
     auto* item = active->GetActiveItem();
@@ -304,20 +381,26 @@ Reply inspectMenu(oCMenu_Log* journal, JournalFocus focus) {
         else {
             if (index < 0 || index >= count) throw std::runtime_error("Invalid journal selection");
             auto& row = tab.list->m_list[index];
-            data << ",\"index\":" << index << ",\"title\":" << text(row.title)
-                 << ",\"content\":" << text(row.content);
+            data << ",\"index\":" << index << ",\"title\":" << text(row.title, true)
+                 << ",\"content\":" << text(row.content, true);
         }
         option = data.str() + "}";
     } else if (auto* control = selectedOption(*active)) {
         if (control->GetType() == MENU_ITEM_CHOICEBOX)
-            option = ",\"value\":" + text(static_cast<zCMenuItemChoice*>(control)->GetStringByOption());
+            option = ",\"value\":" + text(static_cast<zCMenuItemChoice*>(control)->GetStringByOption(), true);
         else
             option = ",\"value\":" + std::to_string(static_cast<zCMenuItemSlider*>(control)->GetValue());
+    }
+    // An owner-drawn selector may have a script label without any native draw lines.
+    zSTRING label;
+    if (item) {
+        label = item->GetText(0);
+        if (!label.Length()) label = item->m_parText[0];
     }
     return {"{\"name\":" + text(active->GetName()) +
         ",\"inGame\":" + (zCMenu::inGameMenu ? "true" : "false") +
         ",\"item\":" + (item ? text(item->GetName()) : "null") +
-        ",\"label\":" + (item ? text(item->GetText(0)) : "null") + option + scene + "}"};
+        ",\"label\":" + (item ? text(label, true) : "null") + option + scene + "}"};
 }
 
 AlphaStats readAlphaStats() {

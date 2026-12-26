@@ -2,6 +2,7 @@
 #include "CommandBuffer.hpp"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <sstream>
 #include <stdexcept>
 
@@ -30,6 +31,24 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "camera") {
+        if (arg == "reset" && count.empty()) return {Action::ResetCamera};
+        std::istringstream values(line);
+        values >> op;
+        Command command{Action::Camera};
+        auto& p = command.pose;
+        for (auto& value : p) {
+            std::string part;
+            if (!(values >> part)) throw std::invalid_argument("Expected camera position, target and FOV");
+            auto end = part.data() + part.size();
+            const auto result = std::from_chars(part.data(), end, value);
+            if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(value) || std::abs(value) > 1000000)
+                throw std::invalid_argument("Invalid camera coordinate");
+        }
+        if ((p[0] == p[3] && p[2] == p[5]) || p[6] < 15 || p[6] > 110 || values >> extra)
+            throw std::invalid_argument("Expected a nonvertical camera direction and FOV 15..110");
+        return command;
+    }
     if (op == "loadframes") {
         const int slot = number(arg, 0, 20);
         Command command{slot ? Action::Load : Action::NewGame, {}, slot};
@@ -123,6 +142,21 @@ Command parse(const std::string& line) {
         return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
     }
     if (!count.empty()) throw std::invalid_argument("Unexpected argument");
+    if (op == "type") {
+        if (arg.empty() || arg.size() % 2)
+            throw std::invalid_argument("Expected hex encoded console text");
+        std::string value;
+        for (size_t i = 0; i < arg.size(); i += 2) {
+            unsigned byte = 0;
+            const auto part = arg.data() + i;
+            const auto parsed = std::from_chars(part, part + 2, byte, 16);
+            if (parsed.ec != std::errc{} || parsed.ptr != part + 2 || byte < 32 || byte == 127)
+                throw std::invalid_argument("Invalid console text");
+            value += static_cast<char>(byte);
+        }
+        return {Action::Type, value};
+    }
+    if (op == "hud" && (arg == "show" || arg == "hide")) return {Action::Hud, arg};
     if (op == "mousewheel") {
         if (arg == "UP") return {Action::MouseWheel, {}, 1};
         if (arg == "DOWN") return {Action::MouseWheel, {}, -1};
@@ -163,6 +197,7 @@ Command parse(const std::string& line) {
     if (op == "shot") return {Action::Shot};
     if (op == "stopvideo") return {Action::StopVideo};
     if (op == "state") return {Action::State};
+    if (op == "worldready") return {Action::WorldReady};
     if (op == "skip") return {Action::Skip};
     if (op == "quit") return {Action::Quit};
     if (op == "play") return {Action::Play};

@@ -73,6 +73,13 @@ int main() {
         alphaFields({0, false}) != R"(,"numAlphaPolys":0,"alphaLimitReached":false)" ||
         alphaFields({271, true}) != R"(,"numAlphaPolys":271,"alphaLimitReached":true)") return 30;
     const auto chord = parse("key CTRL+UP 12");
+    const auto camera = parse("camera -12.5 2 3 4 5 6 65");
+    if (camera.action != Action::Camera || camera.pose[0] != -12.5f || camera.pose[6] != 65 ||
+        parse("camera reset").action != Action::ResetCamera || parse("hud hide").action != Action::Hud ||
+        parse("worldready").action != Action::WorldReady) return 62;
+    if (parse("type 736f7466206465627567").name != "sotf debug" ||
+        parse("type 41").action != Action::Type ||
+        parse("key SC_207+SC_33 1").keys != std::vector<std::string>{"SC_207","SC_33"}) return 61;
     if (chord.action != Action::Key || chord.number != 12 ||
         chord.keys != std::vector<std::string>{"CTRL", "UP"} ||
         parse("key SHIFT+W+LEFT 300").keys.size() != 3 ||
@@ -150,6 +157,9 @@ int main() {
         parse("place -4 5 6").x != -4 || parse("move 10 -20 40").z != -20 ||
         quote("a\"\r\\") != "\"a\\\"\\u000d\\\\\"") return 1;
     for (auto input : {"", "stock 1", "offer ORE 0", "request ITEM -1", "buy X 10001", "sell A.B 1", "accepttrade X", "menu", "menu open 1", "menu pause 1", "menu SPACE", "menu advance 0", "menu advance 301", "newgame 1", "load", "load 0", "load 21", "load -1", "load 1x", "key X 301",
+                       "type", "type 1", "type 0d", "type 414z", "type 41 42", "type 00",
+                       "camera 0 0 0 0 1 0 65", "camera 0 0 0 1 1 1 0", "camera nan 0 0 1 1 1 65",
+                       "camera reset a", "camera 1 2 3 4 5 6 65 extra", "hud clear", "worldready 1",
                        "key CTRL+ 1", "key +UP 1", "key CTRL++UP 1", "key CTRL+UP+CTRL 1",
                        "key CTRL+up 2", "key CTRL+UP 0", "key CTRL+UP 301", "key CTRL+UP 1 2",
                        "key CTRL+UP,X 1", "menu CTRL+UP", "npc A+B",

@@ -5,6 +5,7 @@ namespace gothicTest {
 
 void initDxCapture();
 bool hasDxFrame();
+bool dxFrameComplete(bool required);
 Frame captureDxFrame();
 
 struct FrameCapture {

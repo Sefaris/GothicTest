@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.11](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.11) — 2026-12-26
+
+Use [runner 0.1.14](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.14) or later for the new commands and readings.
+
+- Accept physical DirectInput keyboard scan codes alongside existing key names. Append UTF-8 text to the open console and report its edit buffer.
+- Send up and down events to the active menu. Support immediate and deferred `NEW_GAME` title actions, including custom selections.
+- Expose the hit chance array in Gothic II, model channel fade flags, appearance variants and item slots in menu scenes. Support per-byte font overrides for displayed strings.
+- Check world rendering and DXGI presentation, override the gameplay camera for individual renders and optionally suppress the native status display.
+
 ## [0.1.10](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.10) — 2026-12-26
 
 Use [runner 0.1.13](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.13) or later for loading screen capture and the character screen and console keys.

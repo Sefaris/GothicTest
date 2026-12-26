@@ -8,6 +8,7 @@
 #include "Protocol.hpp"
 #include "Playback.hpp"
 #include "VideoRecorder.hpp"
+#include "WorldView.hpp"
 #include <memory>
 #include <map>
 #include <optional>
@@ -38,6 +39,8 @@ private:
     int timeMultiplier_ = defaultTimeMultiplier;
     int frame_ = 0;
     AlphaStats alpha_;
+    WorldView view_;
+    bool dx11_ = false;
     std::map<int, std::unique_ptr<KeyHold>> held_;
     std::unique_ptr<VideoRecorder> video_;
     std::unique_ptr<LoadingCapture> loading_;
@@ -53,7 +56,7 @@ private:
     int previousHud_ = 0;
     int previousMenuMode_ = 0;
     Reply menu(const Command& command);
-    void leaveMenu();
+    void leaveMenu(bool resumeParent = true);
     void closeMenus();
     void load(int slot);
     void save(int slot);

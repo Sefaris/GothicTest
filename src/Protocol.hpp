@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,8 +12,10 @@ enum class Action {
     TradeStock, TradeBuy, TradeSell, TradeOffer, TradeRequest, TradeAccept, TradeReset, TradeClose,
     Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob,
     StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected,
-    LoadingShot
+    LoadingShot, Type, WorldReady, Camera, ResetCamera, Hud
 };
+
+using CameraPose = std::array<float, 7>;
 
 struct Command {
     Action action;
@@ -23,6 +26,7 @@ struct Command {
     std::vector<std::string> keys{};
     std::vector<int> loadingTargets{};
     bool recordLoading = false;
+    CameraPose pose{};
 };
 
 struct Reply {

@@ -13,7 +13,7 @@
 namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 
-void Session::leaveMenu() {
+void Session::leaveMenu(bool resumeParent) {
     auto* menu = menus_.back().screen;
     menus_.pop_back();
     const bool exclusive = (menu->flags & MN_EXCLUSIVE) != 0;
@@ -21,7 +21,7 @@ void Session::leaveMenu() {
     zCMenu::activeList.RemoveOrder(menu);
     // The log screen owns its menu. Only menus obtained from Create need Release here.
     if (!journal_ || menu != journal_->m_pLogMenu) menu->Release();
-    if (!menus_.empty() && exclusive) {
+    if (resumeParent && !menus_.empty() && exclusive) {
         // ScreenInit rebuilds the items and selects the default. Never keep
         // an item pointer across ScreenDone and ScreenInit.
         const auto& parent = menus_.back();
@@ -36,7 +36,8 @@ void Session::closeMenus() {
     // A disconnected client or a switch to manual play can skip the usual ESCs.
     if (journal_ && journalFocus_ != JournalFocus::Tabs)
         leaveJournal(*journal_->m_pLogMenu, journalFocus_);
-    while (!menus_.empty()) leaveMenu();
+    // Reinitializing the parent during a terminal action can clear a mod's pending choice.
+    while (!menus_.empty()) leaveMenu(false);
     journal_.reset();
     journalFocus_ = JournalFocus::Tabs;
     if (pausedMenu_) {
@@ -49,6 +50,15 @@ void Session::closeMenus() {
 }
 
 Reply Session::menu(const Command& command) {
+    bool waitForAction = false;
+    auto startGame = [&](zCMenu& menu, zCMenuItem* item) -> Reply {
+        // Run the same selection callback as the native menu loop before teardown.
+        menu.HandleSelAction(SEL_ACTION_CLOSE, zSTRING("NEW_GAME"), item);
+        loading_.reset();
+        load(0);
+        auto state = inspect({Action::State}, frame_, alpha_);
+        return {R"({"name":"","item":null,"label":null,"started":)" + state.json + "}"};
+    };
     constexpr std::size_t maxDepth = 16;
     auto activate = [&](zCMenu* next) {
         if (!next) throw std::runtime_error("Menu unavailable");
@@ -114,8 +124,9 @@ Reply Session::menu(const Command& command) {
         if (menus_.empty()) throw std::runtime_error("Open the main menu first");
         auto* current = menus_.back().screen;
         if (const int wheel = menuWheelCode(command.name)) current->HandleEvent(wheel);
-        if (command.name == "UP") current->PreviousOption();
-        if (command.name == "DOWN") current->NextOption();
+        // Savegame menus update their preview in the virtual event handler.
+        if (command.name == "UP" || command.name == "DOWN")
+            current->HandleEvent(keyCode(command.name));
         if (command.name == "LEFT" || command.name == "RIGHT") {
             if (!selectedOption(*current))
                 throw std::runtime_error("Select a choice or slider first");
@@ -155,7 +166,14 @@ Reply Session::menu(const Command& command) {
             const auto action = item->GetSelActionType(0);
             if (action == SEL_ACTION_STARTMENU) enter(item->GetSelActionString(0));
             else if (action == SEL_ACTION_BACK && menus_.size() > 1) leaveMenu();
-            else throw std::runtime_error("Only submenu navigation is supported. Use newgame or load for a world");
+            else if (!loaded_ && !pausedMenu_ && (action == SEL_ACTION_UNDEF ||
+                     (action == SEL_ACTION_CLOSE && item->GetSelActionString(0) == "NEW_GAME"))) {
+                // A custom selector can consume Return and queue NEW_GAME during its transition.
+                current->HandleEvent(KEY_RETURN);
+                if (action == SEL_ACTION_CLOSE && !current->forcedSelAction)
+                    return startGame(*current, current->GetActiveItem());
+                waitForAction = true;
+            } else throw std::runtime_error("Only submenu navigation and title NEW_GAME are supported");
         }
     }
     // Let background scenes see held arrows during the render, as in normal play.
@@ -167,16 +185,28 @@ Reply Session::menu(const Command& command) {
     auto* const recording = video_.get();
     const bool paceMenu = recording && !recording->hasAudio();
     auto deadline = std::chrono::steady_clock::now();
-    for (int i = 0; i < frames; ++i) {
+    const auto transitionEnd = deadline + std::chrono::seconds(1);
+    for (int i = 0; i < frames || (waitForAction && std::chrono::steady_clock::now() < transitionEnd); ++i) {
         if (visible_ && !pumpMessages()) throw std::runtime_error("Session lost");
-        renderFrame(capture_ && i == frames - 1, recording, [this] {
+        renderFrame(capture_ && i >= frames - 1, recording, [this] {
             menus_.back().screen->Render();
         });
+        auto* current = menus_.back().screen;
+        if (!loaded_ && !pausedMenu_ && current->forcedSelAction &&
+            current->forceSelAction == SEL_ACTION_CLOSE && current->forceSelAction_S == "NEW_GAME") {
+            auto* item = current->forceSelActionItem;
+            current->forcedSelAction = 0;
+            current->forceSelAction = SEL_ACTION_UNDEF;
+            current->forceSelAction_S = "";
+            current->forceSelActionItem = nullptr;
+            key.reset();
+            return startGame(*current, item);
+        }
         // Native menu animations follow wall time. Audio already paces its own frames.
         if (paceMenu) {
             deadline += frameInterval(1, recording->clock.fps);
             std::this_thread::sleep_until(deadline);
-        }
+        } else if (waitForAction && !recording) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     return inspectMenu(journal_ ? journal_->m_pLogMenu : nullptr, journalFocus_);
 }

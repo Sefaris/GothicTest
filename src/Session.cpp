@@ -90,7 +90,9 @@ bool Session::serve() {
     }
     char captureSetting[2]{};
     capture_ = GetEnvironmentVariableA("GOTHIC_TEST_CAPTURE", captureSetting, 2) != 1 || captureSetting[0] != '0';
-    if (capture_) initDxCapture();
+    char dx11[2]{};
+    dx11_ = GetEnvironmentVariableA("GOTHIC_TEST_DX11", dx11, 2) == 1 && dx11[0] == '1';
+    if (capture_ || dx11_) initDxCapture();
     channel_.send({GetModuleHandleW(L"MultiProcess.asi")
         ? "{\"protocol\":1,\"multiProcess\":true}"
         : "{\"protocol\":1,\"multiProcess\":false}"});
@@ -159,7 +161,7 @@ void Session::advance(int count) {
         renderFrame(capture_ && i == renders - 1, recording, [this] {
             if (status_) status_->Render();
             else {
-                ogame->Render();
+                view_.render();
                 alpha_ = readAlphaStats();
                 ogame->RenderBlit();
             }
@@ -185,6 +187,7 @@ void Session::load(int slot) {
         playTime = entry->m_PlayTimeSeconds;
     }
     loaded_ = false;
+    view_ = {};
     alpha_ = {};
     if (menus_.empty()) {
         manager_.gameSession->SetShowPlayerStatus(0);
@@ -405,6 +408,15 @@ Reply Session::run(const Command& command) {
         if (!held_.erase(keyCode(command.name))) throw std::invalid_argument("Input is not held");
         advance(1);
         break;
+    case Action::WorldReady: {
+        const bool ready = view_.drawn && !ogame->load_screen && !ogame->inLoadSaveGame &&
+            !ogame->IsOnPause() && dxFrameComplete(dx11_);
+        return {ready ? "true" : "false"};
+    }
+    case Action::Camera: view_.pose = command.pose; advance(1); break;
+    case Action::ResetCamera: view_.pose.reset(); advance(1); break;
+    case Action::Hud: view_.hideHud = command.name == "hide"; advance(1); break;
+    case Action::Type: typeConsole(command.name); advance(1); break;
     case Action::Advance: advance(command.number); break;
     case Action::NewGame:
     case Action::Load: break;

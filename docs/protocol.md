@@ -36,17 +36,19 @@ UP and DOWN navigate the focused control. ENTER or RIGHT enters a nonempty list 
 
 In the title and pause menus, `menu LEFT` and `menu RIGHT` adjust the selected choice or slider through the native menu handler. The optional `value` field contains the localized choice text or numeric slider position. Unadjustable items reject those keys. These commands extend protocol 1 without changing existing required fields.
 
-Before the first world command, `menu open` renders the native MENU_MAIN. Use `menu UP`, `menu DOWN`, `menu ENTER` (scripted submenu or Back), `menu ESC` or `menu advance N` (1–300 rendered frames). Replies contain the menu symbol `name`, selected symbol `item` and localized `label`. The latter two can be null. Use `shot` to capture a menu frame.
+Before the first world command, `menu open` renders the native MENU_MAIN. Use `menu UP`, `menu DOWN`, `menu ENTER` (scripted submenu, Back or new game), `menu ESC` or `menu advance N` (1–300 rendered frames). Replies contain the menu symbol `name`, selected symbol `item` and localized `label`. The latter two can be null. Use `shot` to capture a menu frame.
 
 In a submenu, `menu ESC` returns to the parent. Since GothicTest 0.1.3, ESC at the title root invokes the native handler. If a mod queues a submenu, the bridge opens it and returns its selection. If the handler ignores ESC, the current menu stays active. An attempt to close the root or run an unsupported action returns an error and leaves the test session open.
 
-A menu command never executes a terminal action such as loading, quitting or playing an intro. Use `newgame` or `load SLOT` to leave the menu and enter the world. `quit` closes the test without loading a world. Existing clients can still start directly with a world command.
+Only a title screen can start a world with `menu ENTER`. The bridge handles `SEL_ACTION_CLOSE NEW_GAME` and checks for a queued action during rendering. For custom selectors with no declared action, it renders the transition for up to one second. A later `menu advance N` can finish a longer transition. The reply on entry contains an empty `name`, null `item` and `label`, and the world snapshot in `started`. Loading saves, playing movies and quitting via menu commands remain unsupported. Use `newgame` or `load SLOT` to bypass title selections.
 
-A menu rendered over an active world may include a `scene` object with `world`, `actor`, nullable `armor` and world coordinates `x`, `y`, `z`. The actor is the player or, in a title world without a player, its sole NPC. UP and DOWN also hold their key during the render so tests can detect movement in the background.
+A menu rendered over an active world may include a `scene` object with `world`, `actor`, nullable `armor` and `melee`, model `slots` and world coordinates `x`, `y`, `z`. The actor is the player or, in a title world without a player, its sole NPC. UP and DOWN invoke the active menu's event handler and hold their key during the render.
 
 Returning from a submenu restores the previous selection in its parent. Menu renders support both screenshots and [MP4 recording](#video-recording). After resuming, `shot` returns the last gameplay frame from before the pause until the next gameplay render.
 
 ## Process settings
+
+The optional `GOTHIC_TEST_TEXT_MAP` variable contains space-separated decimal byte and Unicode scalar pairs such as `154=1056 205=1091`. The bridge applies this mapping before code-page conversion to labels, dialog choices, journal and HUD strings. Script identifiers are unaffected. Set `GOTHIC_TEST_DX11=1` to require DXGI presentation for `worldready` even with PNG capture disabled.
 
 | Variable | Effect |
 | --- | --- |
@@ -118,9 +120,18 @@ The bridge samples the active game's loading bar at `zCViewProgressBar::Draw`. E
 
 ### Character screen
 
+The keyboard accepts `SC_<decimal>` physical scan codes in the DirectInput keyboard range, including `SC_33` for F and `SC_207` for End. Older key names remain valid. With F2 visible, `type HEX` appends printable UTF-8 bytes encoded as hexadecimal to the console edit buffer, then advances one tick. Split long text on character boundaries within the 128-byte command limit. The current line is limited to 255 game bytes. Read `consoleInput` before sending `key ENTER 1` to submit. A hidden console reports null.
+
 From 0.1.10, `key`, `keydown` and `keyup` accept `B`, `C`, `V`, `N`, `F2`, `4` and `ESCAPE` in addition to the earlier keys. Send one command per letter. With default bindings, use B, M, A, R, V, I, N, B, then F2. Use ESCAPE to dismiss the console and B, 4, 2, B to disable test mode. Use `menu escape` to open the pause menu.
 
 While the native character screen is open, `advance` renders the screen and keeps the world paused. Keyboard commands, `state`, `npc`, `global`, `item`, screenshots and video remain available. The engine processes the code before the closing key returns its snapshot. A load, new game, handoff or quit first unwinds the native screen. Mods that replace this screen handle the same input through their own callbacks.
+
+### World frames and camera
+
+- `worldready` returns a boolean. It checks the active world's render and the absence of the native load screen and pause. With GD3D11 it requires presentation and synchronizes a captured GPU buffer when present. Renderer-specific background tasks and custom overlays are outside this check.
+- `camera X Y Z TX TY TZ FOV` overrides the gameplay view during rendering. The last three coordinates describe a target with a different X or Z. Horizontal FOV is in degrees from 15 through 110. Use `camera reset` to release it.
+- `hud hide` and `hud show` control suppression of the native status display. Camera and HUD commands advance one tick and their effects reset on a world load.
+- Hero and NPC snapshots include `head`, `faceTex`, `bodyTex` and `hitChance`. Gothic II returns all five native values including index zero. Gothic I returns an empty array. Each active animation reports a boolean `isFadingOut`.
 
 ### Video recording
 

@@ -20,6 +20,13 @@ auto on(unsigned long address, Fn callback) {
     return Union::CreateHook(reinterpret_cast<void*>(address), callback, Union::HookType::Hook_Detours);
 }
 
+void __fastcall drawWorld(zCWorld*, void*, zCCamera&);
+auto originalWorld = on(addresses.worldRender, &drawWorld);
+void __fastcall drawWorld(zCWorld* world, void* edx, zCCamera& camera) {
+    CameraOverride view(*world, camera);
+    originalWorld(world, edx, camera);
+}
+
 int __fastcall pressed(zCInput_Win32* input, void* edx, int key);
 auto originalPressed = on(addresses.keyPressed, &pressed);
 int __fastcall pressed(zCInput_Win32* input, void* edx, int key) {
