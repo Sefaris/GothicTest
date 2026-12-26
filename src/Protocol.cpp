@@ -98,6 +98,11 @@ Command parse(const std::string& line) {
         return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
     }
     if (!count.empty()) throw std::invalid_argument("Unexpected argument");
+    if (op == "mousewheel") {
+        if (arg == "UP") return {Action::MouseWheel, {}, 1};
+        if (arg == "DOWN") return {Action::MouseWheel, {}, -1};
+        throw std::invalid_argument("Expected mousewheel UP|DOWN");
+    }
     if (op == "inventory") {
         if (arg.empty()) return {Action::InventorySelected};
         validate(arg);

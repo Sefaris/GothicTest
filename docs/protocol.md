@@ -79,6 +79,7 @@ These are ZenGin values. A replacement renderer can bypass the engine's alpha po
 | `key KEY[+KEY...] N` | Hold all distinct keys together for 1–300 ticks, then render one release tick. For example, `key CTRL+UP 6` advances seven ticks. All physical keys and their bound actions are active before the first event. Bindings depend on the profile. |
 | `keydown KEY`, `keyup KEY` | Hold or release one key and advance one tick. Holds persist across commands. A second down, a press overlapping a held key or an unmatched up fails. Release before entering a menu. World loads, manual play and teardown clear holds. |
 | `mousemove DX DY` | Supply relative motion to ZenGin for one render. Both deltas are signed integers in −32768…32767. The wheel stays at zero. |
+| `mousewheel UP\|DOWN` | Send one `MOUSE_WHEELUP` or `MOUSE_WHEELDOWN` event during gameplay and advance one tick. For the first render, `GetMousePos` returns zero X/Y motion and a wheel delta of +1 (up) or −1 (down). |
 | `inventory` | Return the selected item instance or `null` for a closed or empty inventory or during dialogue. No tick. |
 | `inventory ID` | Highlight an owned instance in the open hero inventory outside dialogue, switching categories in Classic if needed. Render one tick and return state. |
 | `goto WP [N]` | Teleport to a waypoint. Settle for 1–300 frames, default 60. |

@@ -26,7 +26,7 @@ public:
 
 class MouseMove {
 public:
-    MouseMove(int dx, int dy);
+    MouseMove(int dx, int dy, int wheel = 0);
     ~MouseMove();
     MouseMove(const MouseMove&) = delete;
     MouseMove& operator=(const MouseMove&) = delete;

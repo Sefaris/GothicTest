@@ -15,6 +15,10 @@ using namespace gothicTest;
 
 int main() {
     const auto motion = parse("mousemove -32 17");
+    const auto up = parse("mousewheel UP"), down = parse("mousewheel DOWN");
+    if (up.action != Action::MouseWheel || up.number != 1 || up.x || up.z ||
+        down.action != Action::MouseWheel || down.number != -1 || down.x || down.z ||
+        motion.number != 0) return 40;
     if (motion.action != Action::MouseMove || motion.x != -32 || motion.z != 17 ||
         parse("keydown CTRL").action != Action::KeyDown || parse("keyup MOUSE_LEFT").action != Action::KeyUp ||
         parse("key X 1").keys != std::vector<std::string>{"X"} ||
@@ -22,6 +26,7 @@ int main() {
         parse("inventory ITMW_AXE").action != Action::InventorySelect) return 31;
     for (const auto invalid : {"keydown", "keyup CTRL UP", "keydown CTRL+UP", "mouseMove 2 3",
         "mousemove -32769 0", "mousemove 0 32768", "mousemove 1.5 0", "mousemove 1", "mousemove 1 2 3",
+        "mousewheel", "mousewheel down", "mousewheel WHEELUP", "mousewheel LEFT", "mousewheel UP 2",
         "inventory ONE TWO", "inventory ../ITEM"}) {
         try { parse(invalid); return 32; } catch (const std::invalid_argument&) {}
     }

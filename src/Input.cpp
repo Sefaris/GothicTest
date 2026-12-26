@@ -10,7 +10,7 @@ using namespace GT_API;
 namespace {
 HeldInput held;
 bool moving = false;
-int deltaX = 0, deltaY = 0;
+int deltaX = 0, deltaY = 0, deltaWheel = 0;
 
 void release(int code) {
     const auto id = held.up(code);
@@ -77,9 +77,10 @@ void KeyHold::endFrame() {
     moving = false;
 }
 
-MouseMove::MouseMove(int dx, int dy) {
+MouseMove::MouseMove(int dx, int dy, int wheel) {
     deltaX = dx;
     deltaY = dy;
+    deltaWheel = wheel;
     moving = true;
 }
 
@@ -89,7 +90,7 @@ bool MouseMove::read(float& x, float& y, float& wheel) {
     if (!moving) return false;
     x = static_cast<float>(deltaX);
     y = static_cast<float>(deltaY);
-    wheel = 0;
+    wheel = static_cast<float>(deltaWheel);
     return true;
 }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.9](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.9) — 2026-12-26
+
+Use [runner 0.1.12](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.12) or later for `game.mouse.wheel()`.
+
+- Add `mousewheel UP` and `mousewheel DOWN` for gameplay and custom panels in both games. Each notch sends one engine event and exposes the same input through `GetMousePos` for one render. The pointer stays in place.
+
 ## [0.1.8](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.8) — 2026-12-25
 
 Use [runner 0.1.11](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.11) or later for shutdown diagnostics.

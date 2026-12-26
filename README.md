@@ -39,6 +39,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 Both editions require Union and use the same x86 DLL. The bridge detects the engine at startup and communicates with the runner over [protocol 1](docs/protocol.md).
 
+GothicTest 0.1.9 and runner 0.1.12 add [mouse wheel input during gameplay](docs/protocol.md#commands). Use `game.mouse.move(dx, dy)` to point at a custom panel, then `game.mouse.wheel('down')` or `game.mouse.wheel('up')` to scroll one notch.
+
 GothicTest 0.1.8 and runner 0.1.11 add [shutdown diagnostics](docs/protocol.md#shutdown-diagnostics) on Windows. Use `--headless --minidump` to capture a local dump if the game encounters an access violation while quitting.
 
 GothicTest 0.1.7 and runner 0.1.10 add [native Esc and wheel navigation](docs/protocol.md#title-menu), persistent key and mouse button holds, relative mouse movement, the X key, inventory selection, character animations, equipment slots and alpha statistics.

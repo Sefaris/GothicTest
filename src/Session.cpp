@@ -352,8 +352,13 @@ Reply Session::run(const Command& command) {
         selectInventoryItem(command.name);
         advance(1);
         break;
-    case Action::MouseMove: {
-        MouseMove move(command.x, command.z);
+    case Action::MouseMove:
+    case Action::MouseWheel: {
+        // A single notch is visible to both event handlers and GetMousePos
+        // readers. endFrame clears the delta even on multi-render video ticks.
+        MouseMove move(command.x, command.z, command.number);
+        if (command.action == Action::MouseWheel)
+            zCInputCallback::DoEvents(command.number > 0 ? MOUSE_WHEELUP : MOUSE_WHEELDOWN);
         advance(1);
         break;
     }
