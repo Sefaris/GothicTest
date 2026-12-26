@@ -36,8 +36,10 @@ FontMap readFontMap() {
     return table;
 }
 
+} // namespace
+
 // Only map display strings. Never change script identifiers or command names.
-std::string text(zSTRING value, bool display = false) {
+std::string text(zSTRING value, bool display) {
     if (!value.Length()) return "\"\"";
     static const unsigned encoding = gameCodePage();
     static const FontMap table = readFontMap();
@@ -68,6 +70,7 @@ std::string text(zSTRING value, bool display = false) {
     return quote(utf8);
 }
 
+namespace {
 // Resolve on every query. Neither a VOB nor a morph channel survives a world load.
 void inspectVob(std::ostream& out, const std::string& name) {
     auto* vob = ogame->GetWorld()->SearchVobByName(zSTRING(name.c_str()));
@@ -99,7 +102,6 @@ void journal(std::ostream& out, const std::string& symbol) {
         value->GetValue(requested, 0);
     }
     // Read the engine's live mission log, without opening the log screen.
-    static const char* statuses[] = { "free", "running", "success", "failed", "obsolete" };
     auto& log = oCLogManager::GetLogManager();
     out << '[';
     bool first = true;
@@ -111,7 +113,7 @@ void journal(std::ostream& out, const std::string& symbol) {
         const int status = topic->m_enuStatus;
         out << "{\"title\":" << text(topic->m_strDescription, true)
             << ",\"section\":\"" << (topic->m_enuSection == oCLogTopic::zELogSection_Notes ? "note" : "mission")
-            << "\",\"status\":\"" << (status >= 0 && status < 5 ? statuses[status] : "unknown")
+            << "\",\"status\":\"" << journalStatus(status)
             << "\",\"entries\":[";
         bool firstEntry = true;
         for (auto it = topic->m_lstEntries.next; it; it = it->next) {
@@ -405,6 +407,11 @@ AlphaStats readAlphaStats() {
     result.alphaLimitReached = zrenderer->GetAlphaLimitReached() != 0;
 #endif
     return result;
+}
+
+const char* journalStatus(int status) {
+    static const char* statuses[] = { "free", "running", "success", "failed", "obsolete" };
+    return status >= 0 && status < 5 ? statuses[status] : "unknown";
 }
 
 Reply inspect(const Command& command, int frame, const AlphaStats& alpha) {

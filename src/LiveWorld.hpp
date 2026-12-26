@@ -1,0 +1,31 @@
+#pragma once
+#include "Engine.hpp"
+#include "LiveInteraction.hpp"
+#include "LiveStory.hpp"
+#include "Protocol.hpp"
+#include <unordered_map>
+
+namespace GT_API { class zCVob; class zCWorld; }
+namespace gothicTest::GT_VARIANT {
+
+int liveNumber(const std::string& value, int min, int max);
+class LiveWorld {
+public:
+    void reset();
+    void frame() { interaction_.frame(); }
+    Reply run(const Command& command, int tick);
+private:
+    // These are comparison keys only. Never dereference a cached address.
+    struct Identity { const void* node; int instance; unsigned serial; };
+    std::unordered_map<const GT_API::zCVob*, Identity> known_;
+    unsigned lastId_ = 0;
+    GT_API::zCWorld* world_ = nullptr;
+    std::string worldName_;
+    LiveInteraction interaction_;
+    LiveJournal journal_;
+    std::string id(GT_API::zCVob* vob);
+    GT_API::zCVob* resolve(const std::string& name);
+    Reply observe(const Command&, int tick);
+    Reply entity(const Command&);
+};
+}

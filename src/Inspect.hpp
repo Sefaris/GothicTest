@@ -4,8 +4,10 @@
 #include "JournalMenu.hpp"
 #include "Protocol.hpp"
 
-namespace GT_API { class zCMenuItem; }
+namespace GT_API { class zCMenuItem; class zSTRING; }
 namespace gothicTest::GT_VARIANT {
+std::string text(GT_API::zSTRING value, bool display = false);
+const char* journalStatus(int status);
 GT_API::zCMenuItem* selectedOption(GT_API::zCMenu& menu);
 Reply inspectMenu(GT_API::oCMenu_Log* journal, JournalFocus focus);
 AlphaStats readAlphaStats();

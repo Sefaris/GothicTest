@@ -34,6 +34,10 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 GothicTest 0.1.13 and runner 0.1.16 add [live control](docs/protocol.md#live-control) for sessions started with `gothic-test live` or the Studio Live panel. A headless game accepts commands on its own desktop. Use one game installation per client.
 
+GothicTest 0.1.14 and runner 0.1.17 add bound gameplay actions such as `draw`, `attack left`, `block 500` and `sheath`. Wait for the hero to finish drawing a weapon before attacking. The bridge keeps the startup view alive through the title menu so mods can insert views during rendering.
+
+The same pair supports [Live world observations](docs/protocol.md#live-world-observations). Use the runner's `observe`, `actions`, `route to` and `navigate` commands to drive an agent without screenshots. `dialog skip` advances one utterance and `dialog skip all` stops at the next decision. The runner owns action cancellation and subscriptions. This DLL requires no model or network service.
+
 | Game edition | Tested engine version | Executable |
 | --- | --- | --- |
 | Gothic I Classic | 1.08k_mod | `GothicMod.exe` |

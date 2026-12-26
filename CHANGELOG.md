@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.14](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.14) — 2026-12-26
+
+Use [runner 0.1.17](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.17) or later for the new Live commands.
+
+- Read batches of Daedalus flags, journal topics, dialogue record identifiers, told flags and the last Live answer without invoking script conditions or changing game state.
+- Advertise `perception` for Live sessions. Expose bounded line-of-sight scans, entity inspection, obstacle probes, native WayNet routes, inventory and active tasks to runner 0.1.17.
+- Expose the speaker, voice activity, current subtitle and stable IDs for the current dialogue options. Suppress stale subtitles as the speaker changes. Live skip stops only the current output unit and voice without advancing the conversation clock.
+- Preserve the startup view while rendering the title menu. This fixes a New Balance crash in `zCView::InsertItem` on the first `menu open`, with and without GD3D11.
+- Advertise `gameActions` in the protocol 1 greeting. Runner 0.1.17 can use the engine's weapon, attack, parry, turn, jump, sneak and inventory bindings. Classic combat presses both keys together. Gothic II also supports dedicated combat bindings shared with strafing.
+
 ## [0.1.13](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.13) — 2026-12-26
 
 Use [runner 0.1.16](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.16) or later for live control.

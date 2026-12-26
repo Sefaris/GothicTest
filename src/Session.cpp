@@ -99,7 +99,7 @@ bool Session::serve() {
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        ",\"live\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
+        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
         Reply reply;
@@ -178,6 +178,7 @@ void Session::advance(int count) {
             }
             KeyHold::endFrame();
         });
+        if (externalClock_ && loaded_) liveWorld_.frame();
         // Audio capture paces the renderer from the game's real-time mix.
         if (live && !externalClock_ && !audio) {
             deadline += frameInterval(timeMultiplier_, fps);
@@ -236,6 +237,7 @@ void Session::load(int slot) {
     ogame->SetShowPlayerStatus(1);
     if (ogame->IsOnPause()) ogame->Unpause();
     frame_ = 0;
+    liveWorld_.reset();
     // Let views that pause the game while preparing their data finish and
     // redraw before exposing the first screenshot to the runner.
     int readyFrames = 0;
@@ -315,6 +317,9 @@ Reply Session::run(const Command& command) {
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::Live:
+        if (!externalClock_) throw std::runtime_error("Live session required");
+        return liveWorld_.run(command, frame_);
     case Action::Face:
         if (distanceTo(command) > 1.f) faceTarget(command);
         return {"true"};
@@ -395,7 +400,7 @@ Reply Session::run(const Command& command) {
         if (distanceTo(command) <= command.number) break;
         faceTarget(command);
         {
-            KeyHold key(forwardKey());
+            KeyHold key(gameplayKeys("ACTION_FORWARD"));
             key.dispatch();
             for (int i = 0; i < 90 && !inDialogue() && distanceTo(command) > command.number; ++i) {
                 faceTarget(command);
@@ -428,7 +433,8 @@ Reply Session::run(const Command& command) {
         if (deferred_) return {};
         break;
     case Action::KeyUp:
-        if (!held_.erase(keyCode(command.name))) throw std::invalid_argument("Input is not held");
+        if (!held_.erase(gameplayKeys(command.name).front().holdId()))
+            throw std::invalid_argument("Input is not held");
         advance(1);
         break;
     case Action::WorldReady: {

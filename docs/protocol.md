@@ -19,8 +19,33 @@ Starting with 0.1.13 the greeting includes `"live":true`, the game process ID in
 Runner 0.1.16 sets `GOTHIC_TEST_LIVE=1` for live launches only. The client targets 40 Hz and issues `advance 1` when idle. The game uses elapsed time between frames, limited to 1–100 ms per step. A windowed session continues pumping messages without applying a second frame delay. Commands and replies remain strictly sequential. The runner multiplexes local clients outside the bridge. Do not connect a second reader to the game pipe.
 
 - Use `ACTION_FORWARD`, `ACTION_BACK`, `ACTION_LEFT`, `ACTION_RIGHT` and `ACTION_USE` in gameplay key commands. They resolve through the engine's forward, backward, strafe and action bindings.
+- When the greeting includes `"gameActions":true` (0.1.14+), `key`, `keydown` and `keyup` also accept `ACTION_TURN_LEFT`, `ACTION_TURN_RIGHT`, `ACTION_WEAPON`, `ACTION_JUMP`, `ACTION_SNEAK`, `ACTION_INVENTORY`, `ACTION_ATTACK`, `ACTION_ATTACK_LEFT`, `ACTION_ATTACK_RIGHT` and `ACTION_BLOCK`. Use the same name for press and release. A classic attack holds the action binding plus a direction. A classic block uses the backward direction. Gothic II's alternative controls use the action, side attack and parry bindings directly. Missing bindings produce an error. These commands do not change targets, equipment or damage directly.
 - `face X Z` turns the hero toward a horizontal point in the current world without moving or rendering. Both coordinates are integers from −1000000 to 1000000. A coincident point keeps the current heading.
 - `releasekeys` clears all held input without rendering. Both commands reply with `true`. A live client releases keys before shutdown.
+
+### Live world observations
+
+The protocol 1 greeting advertises `"perception":true` in 0.1.14. Only a loaded Live game accepts `sense` requests. Use runner 0.1.17 or newer. These requests never advance the clock. The runner serializes them with input and frame commands and implements subscriptions, status and cancellation outside the engine.
+
+| Bridge request | Response |
+| --- | --- |
+| `sense scan KIND RADIUS FOV LIMIT ALL` | Tick, world, hero position, heading, HP, weapon mode, focus, nearby entities, blocked directions and dialogue. KIND is all, npc, item or mob. Ranges are 1–10000 units, 1–360 degrees and 1–100 results. ALL is 0 for visible or 1 to include obscured objects. |
+| `sense inspect ID [all]` | Resolve the ID against the live world and check visibility in all directions. The diagnostic suffix allows hidden objects. |
+| `sense ray ANGLE RANGE` | Trace horizontally from the hero and probe the floor below the endpoint. ANGLE is -180 to 180, positive right. RANGE is 1–10000. |
+| `sense nearwp RADIUS LIMIT`, `sense findwp NAME LIMIT` | Nearby or matching waypoints with position, distance and connections. Radius up to 100000, limit up to 100. |
+| `sense route NAME`, `sense approach ID` | Native WayNet route for the hero to the waypoint or the point nearest a visible entity. Returns availability, length and ordered points. |
+| `sense ready ID`, `sense interacting ID` | Check interaction eligibility and focus before sending `key ACTION_INTERACT 1`, or check the current interactive object. Classic Gothic I uses action and forward together. |
+| `sense dialog`, `sense choose choice:N:I` | Read the current dialogue or select the indexed line of the current choice generation and send Enter to that view. No dialogue returns null. |
+| `sense skip` | Return true only if a current output unit was stopped. End that actor's voice and clear the old subtitle. Never navigate a choice, send Esc or advance frames. The original test command `skip` remains separate. |
+| `sense inventory`, `sense use INSTANCE`, `sense equip INSTANCE` | Inspect carried items, requirements and equipped flags or request a normal inventory action. True acknowledges the request. Inspect a later frame to verify the result. |
+| `sense journal`, `sense journal all`, `sense journal quest:N`, `sense journal SYMBOL` | Active missions, all topics or one topic with status and entries. Opaque IDs are scoped to a loaded world. A string symbol can identify a topic by its exact title. |
+| `sense flags NAME,OTHER,ARRAY[2]` | An array of values in request order. Read up to 24 scalar globals or indexed integers within the 128-byte command limit. Unsupported or absent values yield null. Strings are limited to 512 game bytes. |
+| `sense story` | Current tick, true guild, dialogue and last answer submitted via the Live choice command since world load. |
+| `sense infos npc:N` | Current or visible partner, last recorded choice for that partner if available, active dialogue and up to 256 existing C_INFO records with known status and script names. |
+
+These reads do not call dialogue condition or information functions. Choices expose script names only for unambiguous matches. The owner can combine multiple read requests for a single snapshot without advancing the simulation.
+
+Entity IDs such as `npc:1` or `item:3` are opaque and world-local. The registry is cleared on load and world change. It resolves live objects before use and exposes no engine addresses. A scan uses the BSP, the hero's field of view and a ray to the object's bounds. Visible objects can still be unreachable. Navigation uses the regular movement binding and probes the floor and progress along the route.
 
 ## Shutdown diagnostics
 

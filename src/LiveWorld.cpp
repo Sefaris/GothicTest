@@ -1,0 +1,286 @@
+#include "LiveWorld.hpp"
+#include "Dialogue.hpp"
+#include "Inspect.hpp"
+#include "Waypoints.hpp"
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <sstream>
+#include <stdexcept>
+#include <ZenGin/zGothicAPI.h>
+
+namespace gothicTest::GT_VARIANT {
+using namespace GT_API;
+
+int liveNumber(const std::string& value, int low, int high) {
+    int result = 0;
+    const auto* end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, result);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || result < low || result > high)
+        throw std::invalid_argument("Live argument out of range");
+    return result;
+}
+
+namespace {
+constexpr float degrees = 57.2957795f;
+float distance(const zVEC3& a, const zVEC3& b) {
+    return std::hypot(a.n[0] - b.n[0], a.n[1] - b.n[1], a.n[2] - b.n[2]);
+}
+
+std::string prefix(zCVob* v) {
+    if (!v || v == player || v->GetHomeWorld() != ogame->GetWorld()) return {};
+    if (v->CastTo<oCNpc>()) return "npc";
+    if (v->CastTo<oCItem>()) return "item";
+    if (v->CastTo<oCMobInter>()) return "mob";
+    return {};
+}
+
+zVEC3 direction(float angle) {
+    const auto f = player->GetAtVectorWorld(), r = player->GetRightVectorWorld();
+    const float a = angle / degrees;
+    return zVEC3(f.n[0] * std::cos(a) + r.n[0] * std::sin(a), 0.f,
+        f.n[2] * std::cos(a) + r.n[2] * std::sin(a));
+}
+
+float bearing(const zVEC3& point) {
+    const auto d = point - player->GetPositionWorld();
+    const auto f = player->GetAtVectorWorld(), r = player->GetRightVectorWorld();
+    return degrees * std::atan2(d.n[0] * r.n[0] + d.n[2] * r.n[2], d.n[0] * f.n[0] + d.n[2] * f.n[2]);
+}
+
+struct Hit {
+    bool found;
+    float length;
+    zVEC3 position;
+    zCVob* object;
+};
+
+Hit trace(const zVEC3& start, const zVEC3& delta, bool sight = false) {
+    auto* world = ogame->GetWorld();
+    const int flags = zTRACERAY_STAT_POLY | zTRACERAY_VOB_IGNORE_NO_CD_DYN |
+        (sight ? zTRACERAY_POLY_IGNORE_TRANSP : 0);
+    if (world->TraceRayNearestHit(start, delta, player, flags)) {
+        const auto& hit = world->traceRayReport;
+        return {true, distance(start, hit.foundIntersection), hit.foundIntersection, hit.foundVob};
+    }
+    return {false, distance(start, start + delta), start + delta, nullptr};
+}
+
+bool visible(zCVob* v, int fov) {
+    if (!v->showVisual || !v->GetVisual()) return false;
+    const auto target = v->bbox3D.GetCenter();
+    if (fov < 360 && std::abs(bearing(target)) > fov * .5f) return false;
+    auto eye = player->GetPositionWorld();
+    eye.n[1] += 60;
+    const auto ray = trace(eye, target - eye, true);
+    return !ray.found || ray.object == v || distance(ray.position, target) < 2;
+}
+
+void position(std::ostream& out, const zVEC3& p) {
+    out << '[' << p.n[0] << ',' << p.n[1] << ',' << p.n[2] << ']';
+}
+
+void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen) {
+    const auto pos = v->GetPositionWorld();
+    const float d = distance(pos, player->GetPositionWorld());
+    const bool focused = player->GetFocusVob() == v;
+    out << std::boolalpha << "{\"id\":" << quote(id) << ",\"pos\":";
+    position(out, pos);
+    out << ",\"distance\":" << d << ",\"bearing\":" << bearing(pos) << ",\"visible\":" << seen
+        << ",\"focused\":" << focused;
+    bool available = seen && !inDialogue() && !player->IsDead() && !player->IsUnconscious() &&
+        !player->inventory2.IsOpen() && !player->GetInteractMob() && player->GetWeaponMode() == NPC_WEAPON_NONE;
+    std::string action = "interact " + id;
+    if (auto* npc = v->CastTo<oCNpc>()) {
+        out << ",\"type\":\"npc\",\"name\":" << text(npc->GetName(0), true)
+            << ",\"instance\":" << text(npc->GetInstanceName()) << ",\"hp\":" << npc->attribute[NPC_ATR_HITPOINTS]
+            << ",\"hostile\":" << bool(npc->IsHostile(player))
+            << ",\"weaponMode\":" << npc->GetWeaponMode() << ",\"fighting\":" << bool(npc->enemy);
+        available = available && npc->IsHuman() && !npc->IsDead() && !npc->IsHostile(player);
+    } else if (auto* item = v->CastTo<oCItem>()) {
+        out << ",\"type\":\"item\",\"name\":" << text(item->GetName(0), true)
+            << ",\"instance\":" << text(item->GetInstanceName()) << ",\"amount\":" << item->amount;
+        action = "item pick " + id;
+    } else if (auto* mob = v->CastTo<oCMobInter>()) {
+        auto* lock = mob->CastTo<oCMobLockable>();
+        const char* type = mob->CastTo<oCMobDoor>() ? "door" : mob->CastTo<oCMobContainer>() ? "container" :
+            mob->CastTo<oCMobLadder>() ? "ladder" : mob->CastTo<oCMobSwitch>() ? "switch" : "mob";
+        out << ",\"type\":" << quote(type) << ",\"name\":" << text(mob->GetName(), true)
+            << ",\"scheme\":" << text(mob->GetScemeName()) << ",\"state\":" << mob->GetState()
+            << ",\"locked\":" << bool(lock && lock->locked) << ",\"occupied\":" << bool(mob->npcsCurrent);
+        available = available && !(lock && lock->locked) && !mob->npcsCurrent;
+    }
+    // A visible target is not a path guarantee. The approach controller
+    // verifies floors, progress and focus again at interaction time.
+    out << ",\"actions\":[" << (available ? quote(action) : "") << "]}";
+}
+
+void collect(zCArray<zCVob*>& vobs, float radius) {
+    auto* root = ogame->GetWorld()->bspTree.bspRoot;
+    if (!root) throw std::runtime_error("World BSP unavailable");
+    zTBBox3D bounds;
+    const auto p = player->GetPositionWorld();
+    const zVEC3 extent(radius, radius, radius);
+    bounds.mins = p - extent;
+    bounds.maxs = p + extent;
+    root->CollectVobsInBBox3D(vobs, bounds);
+}
+
+Reply probe(const Command& c) {
+    const float angle = float(liveNumber(c.keys.at(0), -180, 180));
+    const float range = float(liveNumber(c.keys.at(1), 1, 10000));
+    const auto p = player->GetPositionWorld();
+    const auto offset = direction(angle) * range;
+    const auto ray = trace(p, offset);
+    const auto floor = trace(p + offset, zVEC3(0, -400.f, 0));
+    std::ostringstream out;
+    out << std::boolalpha << "{\"hit\":" << ray.found << ",\"distance\":" << ray.length << ",\"point\":";
+    position(out, ray.position);
+    out << ",\"floor\":" << (floor.found ? std::to_string(floor.position.n[1]) : "null") << '}';
+    return {out.str()};
+}
+}
+
+void LiveWorld::reset() {
+    known_.clear();
+    world_ = nullptr;
+    interaction_.clearHistory();
+    journal_.reset();
+}
+
+std::string LiveWorld::id(zCVob* v) {
+    const auto kind = prefix(v);
+    if (kind.empty()) return {};
+    const int instance = kind == "mob" ? -1 : static_cast<oCVob*>(v)->GetInstance();
+    auto& seen = known_[v];
+    if (!seen.serial || seen.node != v->globalVobTreeNode || seen.instance != instance)
+        seen = {v->globalVobTreeNode, instance, ++lastId_};
+    return kind + ":" + std::to_string(seen.serial);
+}
+
+zCVob* LiveWorld::resolve(const std::string& name) {
+    auto* world = ogame->GetGameWorld();
+    for (auto it = world->voblist->next; it; it = it->next) {
+        auto* v = it->data;
+        if (v && known_.count(v) && id(v) == name) return v;
+    }
+    throw std::runtime_error("Unknown or expired entity");
+}
+
+Reply LiveWorld::observe(const Command& c, int tick) {
+    const auto& kind = c.keys.at(0);
+    if (kind != "all" && kind != "item" && kind != "npc" && kind != "mob")
+        throw std::invalid_argument("Invalid entity kind");
+    const int radius = liveNumber(c.keys.at(1), 1, 10000);
+    const int fov = liveNumber(c.keys.at(2), 1, 360);
+    const int limit = liveNumber(c.keys.at(3), 1, 100);
+    const bool diagnostic = liveNumber(c.keys.at(4), 0, 1) != 0;
+    const auto pos = player->GetPositionWorld(), f = player->GetAtVectorWorld();
+    zCArray<zCVob*> vobs;
+    collect(vobs, float(radius));
+    std::vector<std::pair<float, zCVob*>> objects;
+    for (int i = 0; i < vobs.GetNumInList(); ++i) {
+        auto* v = vobs[i];
+        const auto type = prefix(v);
+        if (type.empty() || (kind != "all" && kind != type)) continue;
+        const float d = distance(pos, v->GetPositionWorld());
+        if (d <= radius) objects.emplace_back(d, v);
+    }
+    std::sort(objects.begin(), objects.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::ostringstream out;
+    out.precision(9);
+    out << std::boolalpha << "{\"tick\":" << tick << ",\"world\":" << text(ogame->GetGameWorld()->worldName)
+        << ",\"hero\":{\"hp\":" << player->attribute[NPC_ATR_HITPOINTS]
+        << ",\"heading\":" << std::fmod(360.f + degrees * std::atan2(f.n[0], f.n[2]), 360.f)
+        << ",\"weaponMode\":" << player->GetWeaponMode() << ",\"pos\":";
+    position(out, pos);
+    const auto focus = id(player->GetFocusVob());
+    out << "},\"focus\":" << (focus.empty() ? "null" : quote(focus)) << ",\"nearby\":[";
+    int count = 0;
+    for (const auto& entry : objects) {
+        auto* v = entry.second;
+        const bool seen = visible(v, fov);
+        if (!seen && !diagnostic) continue;
+        if (count++) out << ',';
+        describe(out, v, id(v), seen);
+        if (count >= limit) break;
+    }
+    const auto blocked = [&](float angle) { return trace(pos, direction(angle) * 100.f).found; };
+    out << "],\"blocked\":{\"forward\":" << blocked(0) << ",\"left\":" << blocked(-90)
+        << ",\"right\":" << blocked(90) << "},\"dialog\":";
+    auto& d = oCInformationManager::GetInformationManager();
+    out << interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null").json << '}';
+    return {out.str()};
+}
+
+Reply LiveWorld::entity(const Command& c) {
+    const auto& name = c.keys.at(0);
+    auto* v = resolve(name);
+    const bool seen = visible(v, 360);
+    if (!seen && !(c.name == "inspect" && c.keys.size() == 2 && c.keys[1] == "all"))
+        throw std::runtime_error("Entity is no longer visible");
+    if (c.name == "approach") return routeTo(v->GetPositionWorld());
+    if (c.name == "ready") {
+        if (player->IsDead() || player->IsUnconscious() || inDialogue() || player->inventory2.IsOpen() ||
+            player->GetWeaponMode() != NPC_WEAPON_NONE || player->GetInteractMob())
+            throw std::runtime_error("Hero is not free to interact");
+        if (player->GetFocusVob() != v) throw std::runtime_error("Target is not in focus");
+        if (auto* lock = v->CastTo<oCMobLockable>(); lock && lock->locked)
+            throw std::runtime_error("Object is locked");
+        if (auto* mob = v->CastTo<oCMobInter>(); mob && !mob->CanInteractWith(player))
+            throw std::runtime_error("Cannot interact with this object");
+        if (auto* npc = v->CastTo<oCNpc>(); npc && (!npc->IsHuman() || npc->IsDead() || npc->IsHostile(player)))
+            throw std::runtime_error("Cannot speak to this NPC");
+        return {"true"};
+    }
+    std::ostringstream out;
+    out.precision(9);
+    describe(out, v, name, seen);
+    return {out.str()};
+}
+
+Reply LiveWorld::run(const Command& c, int tick) {
+    const auto* name = ogame->GetGameWorld()->worldName.ToChar();
+    if (world_ != ogame->GetWorld() || worldName_ != name) {
+        reset();
+        world_ = ogame->GetWorld();
+        worldName_ = name;
+    }
+    const size_t n = c.keys.size();
+    if (c.name == "scan" && n == 5) return observe(c, tick);
+    if (c.name == "ray" && n == 2) return probe(c);
+    if ((c.name == "inspect" && (n == 1 || (n == 2 && c.keys[1] == "all"))) ||
+        ((c.name == "approach" || c.name == "ready") && n == 1)) return entity(c);
+    if (((c.name == "nearwp" || c.name == "findwp") && n == 2) ||
+        (c.name == "route" && n == 1)) return waypoints(c);
+    if ((c.name == "dialog" && !n) || (c.name == "choose" && n == 1)) {
+        auto& d = oCInformationManager::GetInformationManager();
+        return interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null", n ? c.keys[0] : "");
+    }
+    if (c.name == "skip" && !n) return interaction_.skip();
+    if (c.name == "interacting" && n == 1)
+        return {id(player->GetInteractMob()) == c.keys[0] ? "true" : "false"};
+    if (c.name == "journal" && n <= 1) return journal_.read(n ? c.keys[0] : "");
+    if (c.name == "flags" && n == 1) return readFlags(c.keys[0]);
+    if (c.name == "story" && !n) {
+        auto& d = oCInformationManager::GetInformationManager();
+        const auto partner = inDialogue() ? quote(id(d.Npc)) : "null";
+        return {"{\"tick\":" + std::to_string(tick) + ",\"guild\":" + std::to_string(player->GetTrueGuild()) +
+            ",\"lastChoice\":" + interaction_.lastChoice() +
+            ",\"dialog\":" + interaction_.dialog(partner).json + "}"};
+    }
+    if (c.name == "infos" && n == 1) {
+        auto* npc = resolve(c.keys[0])->CastTo<oCNpc>();
+        if (!npc) throw std::invalid_argument("Expected an NPC ID");
+        const bool current = inDialogue() && oCInformationManager::GetInformationManager().Npc == npc;
+        if (!current && !visible(npc, 360)) throw std::runtime_error("NPC is no longer visible");
+        const auto partner = quote(c.keys[0]);
+        return {"{\"npc\":" + partner + ",\"records\":" + readInfos(npc).json +
+            ",\"lastChoice\":" + interaction_.lastChoice(partner) +
+            ",\"dialog\":" + (current ? interaction_.dialog(partner).json : "null") + "}"};
+    }
+    if ((c.name == "inventory" && !n) || ((c.name == "use" || c.name == "equip") && n == 1))
+        return liveInventory(c);
+    throw std::invalid_argument("Invalid live world command");
+}
+}

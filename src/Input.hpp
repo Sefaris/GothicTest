@@ -5,9 +5,14 @@
 
 namespace gothicTest::GT_VARIANT {
 
-int keyCode(const std::string& name);
+struct GameKey {
+    // Code zero represents a logical action without a physical key event.
+    int code;
+    unsigned short action = 0;
+    int holdId() const { return code ? code : -int(action); }
+};
+std::vector<GameKey> gameplayKeys(const std::string& name);
 int menuKeyCode(const std::string& name);
-int forwardKey();
 unsigned gameCodePage();
 std::wstring decodeText(const std::string& utf8);
 
@@ -22,10 +27,10 @@ public:
 };
 
 class KeyHold {
-    std::vector<int> codes_;
+    std::vector<GameKey> keys_;
 public:
     explicit KeyHold(int code);
-    explicit KeyHold(std::vector<int> codes);
+    explicit KeyHold(std::vector<GameKey> keys);
     ~KeyHold();
     KeyHold(const KeyHold&) = delete;
     KeyHold& operator=(const KeyHold&) = delete;

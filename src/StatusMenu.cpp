@@ -24,18 +24,22 @@ thread_local KeyDispatch* current = nullptr;
 void Session::dispatchKeys(const Command& command) {
     const bool down = command.action == Action::KeyDown;
     const int frames = down ? 1 : command.number;
-    std::vector<int> codes;
+    std::vector<GameKey> codes;
     if (down) {
-        codes.push_back(keyCode(command.name));
+        codes = gameplayKeys(command.name);
     } else {
-        for (const auto& name : command.keys) codes.push_back(keyCode(name));
+        for (const auto& name : command.keys) {
+            const auto binding = gameplayKeys(name);
+            codes.insert(codes.end(), binding.begin(), binding.end());
+        }
     }
     auto pulse = std::make_unique<KeyHold>(codes);
-    if (down) held_.emplace(codes.front(), std::move(pulse));
+    if (down) held_.emplace(codes.front().holdId(), std::move(pulse));
 
     if (status_) {
-        for (const int code : codes) {
-            status_->HandleEvent(code);
+        for (const auto& key : codes) {
+            if (!key.code) continue;
+            status_->HandleEvent(key.code);
             if (status_->m_exitState != zCMenu::NONE) {
                 // The outer dispatch renders the last tick in the world. For
                 // keydown that is the only tick, for a pulse it is the release.
@@ -47,8 +51,9 @@ void Session::dispatchKeys(const Command& command) {
         KeyDispatch request{*this, pulse, frames};
         struct Reset { ~Reset() { current = nullptr; } } reset;
         current = &request;
-        for (const int code : codes) {
-            zCInputCallback::DoEvents(code);
+        for (const auto& key : codes) {
+            if (!key.code) continue;
+            zCInputCallback::DoEvents(key.code);
             if (request.error) std::rethrow_exception(request.error);
             if (request.opened) {
                 // Reply to the closing key only after the engine has applied the code.

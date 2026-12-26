@@ -15,9 +15,9 @@ thread_local int pendingChar = -1;
 bool moving = false;
 int deltaX = 0, deltaY = 0, deltaWheel = 0;
 
-void release(int code) {
-    const auto id = held.up(code);
-    if (id && zinput) zinput->SetState(id, 0);
+void release(const GameKey& key) {
+    const auto id = held.up(key.holdId());
+    if (key.code && id && zinput) zinput->SetState(id, 0);
 }
 }
 
@@ -73,6 +73,8 @@ int TextInput::take() {
     return pendingChar < 0 ? -1 : std::exchange(pendingChar, 0);
 }
 
+static int keyCode(const std::string& name);
+
 int menuKeyCode(const std::string& name) {
     if (name == "advance") return 0;
     if (name == "ESC") return KEY_ESCAPE;
@@ -81,25 +83,25 @@ int menuKeyCode(const std::string& name) {
     return keyCode(name);
 }
 
-static int boundKey(unsigned short action) {
+static GameKey boundKey(unsigned short action) {
     if (!zinput) throw std::runtime_error("Input unavailable");
     zCArray<unsigned short> bindings;
     zinput->GetBinding(action, bindings);
+    bool shared = false;
     for (int i = 0; i < bindings.GetNumInList(); ++i) {
         const auto key = bindings[i];
-        if (key && zinput->GetFirstBindedLogicalKey(key) == action) return key;
+        if (!key) continue;
+        if (zinput->GetFirstBindedLogicalKey(key) == action) return {key, action};
+        shared = true;
     }
+    // On a shared key, dispatching the physical event would also trigger
+    // the first binding (e.g. strafe during a side attack). Only expose the
+    // requested logical state and toggle to the engine in this case.
+    if (shared) return {0, action};
     throw std::runtime_error("No usable binding for game action " + std::to_string(action));
 }
 
-int forwardKey() { return boundKey(GAME_UP); }
-
-int keyCode(const std::string& name) {
-    if (name == "ACTION_FORWARD") return forwardKey();
-    if (name == "ACTION_BACK") return boundKey(GAME_DOWN);
-    if (name == "ACTION_LEFT") return boundKey(GAME_STRAFELEFT);
-    if (name == "ACTION_RIGHT") return boundKey(GAME_STRAFERIGHT);
-    if (name == "ACTION_USE") return boundKey(GAME_ACTION);
+static int keyCode(const std::string& name) {
     // DirectInput keyboard scan codes occupy their own range below the mouse.
     if (name.compare(0, 3, "SC_") == 0) {
         int code = 0;
@@ -125,31 +127,66 @@ int keyCode(const std::string& name) {
     throw std::invalid_argument("Unsupported key");
 }
 
-KeyHold::KeyHold(int code) : KeyHold(std::vector<int>{code}) {}
+std::vector<GameKey> gameplayKeys(const std::string& name) {
+    if (name == "ACTION_FORWARD") return {boundKey(GAME_UP)};
+    if (name == "ACTION_BACK") return {boundKey(GAME_DOWN)};
+    if (name == "ACTION_LEFT") return {boundKey(GAME_STRAFELEFT)};
+    if (name == "ACTION_RIGHT") return {boundKey(GAME_STRAFERIGHT)};
+    if (name == "ACTION_USE") return {boundKey(GAME_ACTION)};
+#ifdef GOTHICTEST_G1
+    if (name == "ACTION_INTERACT") return {boundKey(GAME_ACTION), boundKey(GAME_UP)};
+#else
+    if (name == "ACTION_INTERACT") return {boundKey(GAME_ACTION)};
+#endif
+    if (name == "ACTION_TURN_LEFT") return {boundKey(GAME_LEFT)};
+    if (name == "ACTION_TURN_RIGHT") return {boundKey(GAME_RIGHT)};
+    if (name == "ACTION_WEAPON") return {boundKey(GAME_WEAPON)};
+    if (name == "ACTION_JUMP") return {boundKey(GAME_SMOVE)};
+    if (name == "ACTION_SNEAK") return {boundKey(GAME_SNEAK)};
+    if (name == "ACTION_INVENTORY") return {boundKey(GAME_INVENTORY)};
+    // Classic combat holds the action key and a direction together. Resolve
+    // both bindings before touching input, even when one has been unbound.
+#ifndef GOTHICTEST_G1
+    if (!oCGame::s_bUseOldControls) {
+        if (name == "ACTION_ATTACK") return {boundKey(GAME_ACTION)};
+        if (name == "ACTION_ATTACK_LEFT") return {boundKey(GAME_ACTIONLEFT)};
+        if (name == "ACTION_ATTACK_RIGHT") return {boundKey(GAME_ACTIONRIGHT)};
+        if (name == "ACTION_BLOCK") return {boundKey(GAME_PARADE)};
+    }
+#endif
+    if (name == "ACTION_ATTACK") return {boundKey(GAME_ACTION), boundKey(GAME_UP)};
+    if (name == "ACTION_ATTACK_LEFT") return {boundKey(GAME_ACTION), boundKey(GAME_LEFT)};
+    if (name == "ACTION_ATTACK_RIGHT") return {boundKey(GAME_ACTION), boundKey(GAME_RIGHT)};
+    if (name == "ACTION_BLOCK") return {boundKey(GAME_ACTION), boundKey(GAME_DOWN)};
+    return {{keyCode(name)}};
+}
 
-KeyHold::KeyHold(std::vector<int> codes) : codes_(std::move(codes)) {
+KeyHold::KeyHold(int code) : KeyHold(std::vector<GameKey>{{code}}) {}
+
+KeyHold::KeyHold(std::vector<GameKey> keys) : keys_(std::move(keys)) {
     if (!zinput) throw std::runtime_error("Input unavailable");
     std::size_t added = 0;
     try {
-        for (const int code : codes_) {
-            const auto id = zinput->GetFirstBindedLogicalKey(static_cast<unsigned short>(code));
-            const bool start = held.down(code, id);
+        for (const auto& key : keys_) {
+            const auto id = key.action ? key.action :
+                zinput->GetFirstBindedLogicalKey(static_cast<unsigned short>(key.code));
+            const bool start = held.down(key.holdId(), id);
             ++added;
-            if (start) zinput->SetState(id, 1);
+            if (start && key.code) zinput->SetState(id, 1);
         }
     } catch (...) {
-        while (added) release(codes_[--added]);
+        while (added) release(keys_[--added]);
         throw;
     }
 }
 
 void KeyHold::dispatch() const {
     // Even the first event must see all keys down.
-    for (const int code : codes_) zCInputCallback::DoEvents(code);
+    for (const auto& key : keys_) if (key.code) zCInputCallback::DoEvents(key.code);
 }
 
 KeyHold::~KeyHold() {
-    for (const int code : codes_) release(code);
+    for (const auto& key : keys_) release(key);
 }
 
 bool KeyHold::pressed(int code) { return held.pressed(code); }

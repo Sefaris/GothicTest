@@ -126,9 +126,11 @@ Reply Session::menu(const Command& command) {
         if (loaded_) throw std::runtime_error("Start menu requires a fresh session");
         if (!menus_.empty()) throw std::runtime_error("Menu already open");
         menus_.reserve(maxDepth);
+        if (!manager_.gameSession || !screen) throw std::runtime_error("Title screen unavailable");
         manager_.gameSession->SetShowPlayerStatus(0);
+        // Mod render callbacks can still attach views to initScreen. Session::load
+        // closes it after PostMenu, once the title menu has finished.
         manager_.PreMenu();
-        if (manager_.initScreen) manager_.InitScreen_Close();
         zCMenu::inGameMenu = 0;
         enter(zSTRING("MENU_MAIN"));
     } else if (command.name == "camera" || command.name == "resetCamera") {

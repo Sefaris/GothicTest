@@ -31,6 +31,13 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "sense" && !arg.empty()) {
+        Command result{Action::Live, arg};
+        if (!count.empty()) result.keys.push_back(count);
+        while (input >> extra) result.keys.push_back(extra);
+        if (result.keys.size() > 5) throw std::invalid_argument("Too many live arguments");
+        return result;
+    }
     const bool titleCamera = op == "menu" && arg == "camera";
     if (op == "camera" || titleCamera) {
         if (arg == "reset" && count.empty()) return {Action::ResetCamera};

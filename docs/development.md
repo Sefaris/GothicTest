@@ -43,6 +43,8 @@ The [src](../src) directory contains the plugin implementation and its private h
 | [Channel.cpp](../src/Channel.cpp), [CommandBuffer.hpp](../src/CommandBuffer.hpp), [Protocol.cpp](../src/Protocol.cpp) | Read the named pipe, frame replies and validate command arguments. |
 | [Session.cpp](../src/Session.cpp), [Playback.hpp](../src/Playback.hpp) | Load worlds, advance frames, hand control back to the player and shut down. |
 | [Inspect.cpp](../src/Inspect.cpp), [GameEncoding.hpp](../src/GameEncoding.hpp) | Read game state and convert game text to UTF-8. |
+| [LiveWorld.cpp](../src/LiveWorld.cpp), [Waypoints.cpp](../src/Waypoints.cpp) | Resolve world-local entity IDs, scan visible interactive objects, probe obstacles and plan routes on the engine WayNet. |
+| [LiveInteraction.cpp](../src/LiveInteraction.cpp), [LiveStory.cpp](../src/LiveStory.cpp) | Handle Live dialogue and inventory controls. Read flags, existing info records and journal topics without evaluating dialogue conditions. |
 | [WorldActions.cpp](../src/WorldActions.cpp), [Dialogue.cpp](../src/Dialogue.cpp), [Trade.cpp](../src/Trade.cpp) | Perform world actions, select dialogue entries and operate merchant views. |
 | [Capture.cpp](../src/Capture.cpp), [DxCapture.cpp](../src/DxCapture.cpp) | Read the game renderer's frame. |
 | [Input.cpp](../src/Input.cpp), [HeldInput.hpp](../src/HeldInput.hpp), [TestMouse.cpp](../src/TestMouse.cpp) | Track key and button holds, deliver relative mouse motion and keep the desktop pointer available during tests. |

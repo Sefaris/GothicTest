@@ -3,6 +3,7 @@
 #include "Engine.hpp"
 #include "Frame.hpp"
 #include "Input.hpp"
+#include "LiveWorld.hpp"
 #include "JournalMenu.hpp"
 #include "LoadingCapture.hpp"
 #include "Protocol.hpp"
@@ -37,6 +38,7 @@ private:
     bool capture_ = true;
     bool visible_ = false;
     bool externalClock_ = false;
+    LiveWorld liveWorld_;
     std::chrono::steady_clock::time_point lastLiveFrame_{};
     bool soundEnabled_ = false;
     int timeMultiplier_ = defaultTimeMultiplier;

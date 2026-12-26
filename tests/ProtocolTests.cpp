@@ -15,6 +15,11 @@
 using namespace gothicTest;
 
 int main() {
+    const auto scan = parse("sense scan all 1500 120 20 0");
+    if (scan.action != Action::Live || scan.name != "scan" ||
+        scan.keys != std::vector<std::string>{"all", "1500", "120", "20", "0"} ||
+        parse("sense choose choice:1:3").keys != std::vector<std::string>{"choice:1:3"} ||
+        parse("sense skip").action != Action::Live || parse("skip").action != Action::Skip) return 80;
     const auto fresh = parse("loadframes 0 0,50,100");
     const auto saved = parse("loadframes 13 10,75 video");
     const auto movie = parse("loadframes 1 - video");
@@ -38,6 +43,13 @@ int main() {
         const auto press = parse("key " + key + " 1");
         if (press.action != Action::Key || press.keys != std::vector<std::string>{key} || press.number != 1)
             throw std::runtime_error("Invalid character screen key");
+    }
+    for (const std::string action : {"TURN_LEFT", "TURN_RIGHT", "WEAPON", "ATTACK", "ATTACK_LEFT",
+            "ATTACK_RIGHT", "BLOCK", "SNEAK", "INVENTORY", "JUMP"}) {
+        const auto key = "ACTION_" + action;
+        if (parse("keydown " + key).name != key || parse("keyup " + key).name != key ||
+            parse("key " + key + " 1").keys != std::vector<std::string>{key})
+            throw std::runtime_error("Invalid gameplay binding");
     }
     const auto motion = parse("mousemove -32 17");
     const auto up = parse("mousewheel UP"), down = parse("mousewheel DOWN");
@@ -195,6 +207,7 @@ int main() {
                        "menu MOUSE_RIGHT 2", "menu MOUSE_UNKNOWN",
                        "menu mousemove 3", "menu mousemove 1 2 3", "menu mousemove -32769 10",
                        "startvideo 1-x 40 audio-only extra",
+                       "sense", "sense scan all 1500 120 20 0 extra",
                        "save", "save 0", "save 21", "save -1", "save 2x", "save 1 2",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
                        "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",
