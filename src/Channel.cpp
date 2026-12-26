@@ -25,13 +25,13 @@ bool pumpMessages() {
 }
 
 // Keep the window responsive at a breakpoint without simulating more frames.
-bool Channel::receive(std::string& line) {
+bool Channel::receive(std::string& line, bool live) {
     while (!commands_.take(line)) {
         DWORD available = 0;
         if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr)) return false;
         if (!available) {
             if (!pumpMessages()) return false;
-            Sleep(4);
+            Sleep(live ? 1 : 4);
             continue;
         }
         char bytes[maxCommandBytes + 1];

@@ -81,18 +81,25 @@ int menuKeyCode(const std::string& name) {
     return keyCode(name);
 }
 
-int forwardKey() {
+static int boundKey(unsigned short action) {
     if (!zinput) throw std::runtime_error("Input unavailable");
     zCArray<unsigned short> bindings;
-    zinput->GetBinding(GAME_UP, bindings);
+    zinput->GetBinding(action, bindings);
     for (int i = 0; i < bindings.GetNumInList(); ++i) {
         const auto key = bindings[i];
-        if (key && zinput->GetFirstBindedLogicalKey(key) == GAME_UP) return key;
+        if (key && zinput->GetFirstBindedLogicalKey(key) == action) return key;
     }
-    throw std::runtime_error("No usable binding for forward movement (GAME_UP)");
+    throw std::runtime_error("No usable binding for game action " + std::to_string(action));
 }
 
+int forwardKey() { return boundKey(GAME_UP); }
+
 int keyCode(const std::string& name) {
+    if (name == "ACTION_FORWARD") return forwardKey();
+    if (name == "ACTION_BACK") return boundKey(GAME_DOWN);
+    if (name == "ACTION_LEFT") return boundKey(GAME_STRAFELEFT);
+    if (name == "ACTION_RIGHT") return boundKey(GAME_STRAFERIGHT);
+    if (name == "ACTION_USE") return boundKey(GAME_ACTION);
     // DirectInput keyboard scan codes occupy their own range below the mouse.
     if (name.compare(0, 3, "SC_") == 0) {
         int code = 0;

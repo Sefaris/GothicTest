@@ -32,6 +32,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
+GothicTest 0.1.13 and runner 0.1.16 add [live control](docs/protocol.md#live-control) for sessions started with `gothic-test live` or the Studio Live panel. A headless game accepts commands on its own desktop. Use one game installation per client.
+
 | Game edition | Tested engine version | Executable |
 | --- | --- | --- |
 | Gothic I Classic | 1.08k_mod | `GothicMod.exe` |

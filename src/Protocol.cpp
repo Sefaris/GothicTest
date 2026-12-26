@@ -155,6 +155,8 @@ Command parse(const std::string& line) {
             return {Action::Menu, arg, 2};
         throw std::invalid_argument("Expected menu open|pause|escape|journal|UP|DOWN|LEFT|RIGHT|WHEELUP|WHEELDOWN|ENTER|ESC|SC_CODE|MOUSE_LEFT|MOUSE_MIDDLE|MOUSE_RIGHT|advance FRAMES");
     }
+    if (op == "face") return {Action::Face, {}, 0, number(arg, -1000000, 1000000), number(count, -1000000, 1000000)};
+    if (op == "releasekeys" && arg.empty()) return {Action::ReleaseKeys};
     if (op == "waituntil")
         return {Action::WaitUntil, {}, number(arg, 0, 23) * 60 + number(count, 0, 59)};
     if (op == "goto") {

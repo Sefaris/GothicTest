@@ -36,6 +36,8 @@ private:
     bool loaded_ = false;
     bool capture_ = true;
     bool visible_ = false;
+    bool externalClock_ = false;
+    std::chrono::steady_clock::time_point lastLiveFrame_{};
     bool soundEnabled_ = false;
     int timeMultiplier_ = defaultTimeMultiplier;
     int frame_ = 0;

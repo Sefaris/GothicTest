@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.13](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.13) — 2026-12-26
+
+Use [runner 0.1.16](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.16) or later for live control.
+
+- Report the game PID, window handle and live control support in the protocol 1 greeting.
+- Resolve movement and interaction through the game's key bindings, turn toward a world position and release held inputs.
+- Use elapsed time for live sessions while keeping the fixed physics step for regular tests.
+
 ## [0.1.12](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.12) — 2026-12-26
 
 Use [runner 0.1.15](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.15) or later for these protocol 1 additions.

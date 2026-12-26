@@ -13,7 +13,7 @@ public:
     ~Channel();
     Channel(const Channel&) = delete;
     Channel& operator=(const Channel&) = delete;
-    bool receive(std::string& line);
+    bool receive(std::string& line, bool live = false);
     void send(const Reply& reply);
 private:
     HANDLE pipe_;

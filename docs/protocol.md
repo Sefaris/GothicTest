@@ -12,6 +12,16 @@ The bridge runs inside the game. A client starts a fresh process, connects to it
 
 Errors use `{"error":"message"}`. A malformed or oversized stream can disconnect the session. Do not retry a partially executed scenario blindly. In particular, inventory transfers and world mutations may have already happened.
 
+## Live control
+
+Starting with 0.1.13 the greeting includes `"live":true`, the game process ID in `pid` and the numeric game window handle in `window`. The process ID can differ from the desktop helper PID. Protocol 1 clients that ignore extra fields keep their normal behavior.
+
+Runner 0.1.16 sets `GOTHIC_TEST_LIVE=1` for live launches only. The client targets 40 Hz and issues `advance 1` when idle. The game uses elapsed time between frames, limited to 1–100 ms per step. A windowed session continues pumping messages without applying a second frame delay. Commands and replies remain strictly sequential. The runner multiplexes local clients outside the bridge. Do not connect a second reader to the game pipe.
+
+- Use `ACTION_FORWARD`, `ACTION_BACK`, `ACTION_LEFT`, `ACTION_RIGHT` and `ACTION_USE` in gameplay key commands. They resolve through the engine's forward, backward, strafe and action bindings.
+- `face X Z` turns the hero toward a horizontal point in the current world without moving or rendering. Both coordinates are integers from −1000000 to 1000000. A coincident point keeps the current heading.
+- `releasekeys` clears all held input without rendering. Both commands reply with `true`. A live client releases keys before shutdown.
+
 ## Shutdown diagnostics
 
 The `true` reply to `quit` acknowledges the command before engine teardown. Wait separately for process exit. The protocol is unchanged. On Windows the runner may set `GOTHIC_TEST_FAULT` to an unused absolute path in the run folder. Only the terminal quit path arms the observer. It lets Windows continue normal exception dispatch.

@@ -135,6 +135,8 @@ int main() {
     static_assert(timeMultiplier('3') == 3 && timeMultiplier('5') == 5 && timeMultiplier('8') == 8);
     static_assert(timeMultiplier('0') == 5 && timeMultiplier('X') == 5);
     static_assert(frameInterval(1).count() == 25000 && frameInterval(5).count() == 5000);
+    static_assert(liveFrameSeconds(0.f) == 0.001f && liveFrameSeconds(0.05f) == 0.05f);
+    static_assert(liveFrameSeconds(3.f) == 0.1f);
     static_assert(mouseGain(0) == 1 && mouseGain(17) == 1 && mouseGain(100) == 1);
     static_assert(mouseGain(3) > 5 && mouseGain(0.5f) == mouseGain(1));
     static_assert(mouseGain(2) * 2 == mouseGain(4) * 4);
@@ -161,6 +163,9 @@ int main() {
     if (parse("newgame").action != Action::NewGame || parse("load 20").number != 20 || parse("advance 1").action != Action::Advance ||
         parse("vob FLAG_01").action != Action::Vob || parse("vob FLAG_01").name != "FLAG_01" ||
         parse("npc PC_HERO").name != "PC_HERO" || parse("key SPACE 2").number != 2 ||
+        parse("face -12 8").action != Action::Face || parse("face -12 8").x != -12 ||
+        parse("face -12 8").z != 8 || parse("releasekeys").action != Action::ReleaseKeys ||
+        parse("keydown ACTION_FORWARD").name != "ACTION_FORWARD" ||
         parse("give ITMI_GOLD 100").number != 100 || parse("walk CITY 120").action != Action::Walk ||
         parse("talk NPC_1").action != Action::Talk || parse("choose DIA_A").action != Action::Choose ||
         parse("offers DIA_A").action != Action::Offers ||
@@ -206,6 +211,7 @@ int main() {
                        "text", "text 0a", "text 0", "text xx", "text 61 62",
                        "equip", "equip SWORD 1", "waituntil 24 0", "waituntil 1", "waituntil 0 60", "simulatekill A.B",
                        "goto WP 0", "goto WP 301", "simulatehit", "take HERB 3", "loot A.B", "useitem", "usemob X Y", "vob", "vob A B", "vob BAD.NAME",
+                       "face 1", "face 0 NaN", "face 1 2 3", "face -1000001 3", "releasekeys W",
                        "place 1 2", "place 1 2 3 4", "move 0 0 -1", "place 0 NaN 0"}) {
         try { parse(input); return 2; } catch (const std::invalid_argument&) {}
     }

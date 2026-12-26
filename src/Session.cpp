@@ -95,11 +95,13 @@ bool Session::serve() {
     char dx11[2]{};
     dx11_ = GetEnvironmentVariableA("GOTHIC_TEST_DX11", dx11, 2) == 1 && dx11[0] == '1';
     if (capture_ || dx11_) initDxCapture();
-    channel_.send({GetModuleHandleW(L"MultiProcess.asi")
-        ? "{\"protocol\":1,\"multiProcess\":true}"
-        : "{\"protocol\":1,\"multiProcess\":false}"});
+    char clock[2]{};
+    externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
+    channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
+        ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
+        ",\"live\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
-    while (!manager_.exitGame && (deferred_ || channel_.receive(line))) {
+    while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
         Reply reply;
         try {
             const auto command = deferred_ ? std::move(*deferred_) : parse(line);
@@ -152,8 +154,15 @@ void Session::advance(int count) {
     const bool audio = recording && recording->hasAudio();
     const int fps = recording ? recording->clock.fps : 40;
     const int renders = recording ? recording->clock.renders(count) : count;
-    if (loaded_ && ogame)
-        time.emplace(ogame->timeStep, (skippingSpeech() ? 1.6f : 1.f) / fps);
+    if (loaded_ && ogame) {
+        float seconds = (skippingSpeech() ? 1.6f : 1.f) / fps;
+        if (externalClock_ && !recording) {
+            if (lastLiveFrame_ != std::chrono::steady_clock::time_point{})
+                seconds = liveFrameSeconds(std::chrono::duration<float>(deadline - lastLiveFrame_).count());
+            lastLiveFrame_ = deadline;
+        }
+        time.emplace(ogame->timeStep, seconds);
+    }
     for (int i = 0; i < renders; ++i) {
         if (live && !pumpMessages()) manager_.exitGame = 1;
         if (!ogame || !player || !ogame->GetGameWorld() || manager_.exitGame)
@@ -170,7 +179,7 @@ void Session::advance(int count) {
             KeyHold::endFrame();
         });
         // Audio capture paces the renderer from the game's real-time mix.
-        if (live && !audio) {
+        if (live && !externalClock_ && !audio) {
             deadline += frameInterval(timeMultiplier_, fps);
             std::this_thread::sleep_until(deadline);
         }
@@ -244,6 +253,7 @@ void Session::load(int slot) {
         else
             ++readyFrames;
     } while (readyFrames < 3);
+    lastLiveFrame_ = {};
     loaded_ = true;
 }
 
@@ -305,6 +315,12 @@ Reply Session::run(const Command& command) {
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::Face:
+        if (distanceTo(command) > 1.f) faceTarget(command);
+        return {"true"};
+    case Action::ReleaseKeys:
+        held_.clear();
+        return {"true"};
     case Action::Save: save(command.number); break;
     case Action::LoadingShot:
     case Action::Shot: {
