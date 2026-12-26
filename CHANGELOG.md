@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.15](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.15) — 2026-12-27
+
+Use [runner 0.1.18](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.18) or later for Live maneuvers.
+
+- Advertise Live `maneuvers`. Report NPC combat targets, body and AI activity, native focus range, projectiles, loaded ammunition and portal ownership.
+- Include the current dialogue window number and distinguish subchoices with different scripts. Materialize packed inventory stacks after loading a save.
+- Save Live checkpoints only to empty regular slots. Existing test saves and the quicksave slot are protected.
+
 ## [0.1.14](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.14) — 2026-12-26
 
 Use [runner 0.1.17](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.17) or later for the new Live commands.

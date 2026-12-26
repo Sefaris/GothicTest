@@ -99,7 +99,7 @@ bool Session::serve() {
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
+        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
         Reply reply;
@@ -319,6 +319,13 @@ Reply Session::run(const Command& command) {
     switch (command.action) {
     case Action::Live:
         if (!externalClock_) throw std::runtime_error("Live session required");
+        if (command.name == "checkpoint" && command.keys.size() == 1) {
+            const int slot = liveNumber(command.keys[0], 1, 20);
+            if (slotInfo(manager_, slot)->DoesSavegameExist())
+                throw std::runtime_error("Checkpoint requires an empty regular slot");
+            save(slot);
+            break;
+        }
         return liveWorld_.run(command, frame_);
     case Action::Face:
         if (distanceTo(command) > 1.f) faceTarget(command);

@@ -80,7 +80,15 @@ Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice)
         << ",\"condition\":" << (d.Info ? scriptName(d.Info->pd.conditions) : "null")
         << ",\"options\":[";
     std::vector<std::string> labels;
-    std::string signature = npc;
+    std::string signature = npc + ":" + std::to_string(int(d.Mode));
+    if (waiting && d.Info) {
+        signature += text(d.Info->name);
+        if (d.Mode == oCInformationManager::INFO_MGR_MODE_CHOICE) {
+            for (auto node = d.Info->listChoices.next; node; node = node->next) {
+                if (node->data) signature += text(node->data->Text) + ":" + std::to_string(node->data->Function);
+            }
+        }
+    }
     if (waiting) {
         auto& lines = d.DlgChoice->ListTextLines;
         if (d.DlgChoice->Choices > lines.GetNum()) throw std::runtime_error("Dialogue is changing");
@@ -142,7 +150,7 @@ Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice)
             << ",\"info\":" << info << ",\"script\":" << script << '}';
     }
     if (!choice.empty()) throw std::runtime_error("Dialogue option expired or unavailable");
-    out << "]}";
+    out << "],\"snapshot\":" << (waiting ? std::to_string(generation_) : "null") << '}';
     return {out.str()};
 }
 
@@ -185,6 +193,9 @@ Reply liveInventory(const Command& command) {
         return {"true"};
     }
     auto& inventory = player->inventory2;
+    // After a load the list can contain only equipped items. Materialize
+    // stored stacks just as the inventory view does before enumerating.
+    inventory.UnpackAllItems();
     std::ostringstream out;
     out << '[' << std::boolalpha;
     bool first = true;

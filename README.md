@@ -32,6 +32,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
+GothicTest 0.1.15 and runner 0.1.18 add [Live maneuvers](docs/protocol.md#live-maneuvers). Check `maneuvers: true` before running local action sequences, verifying ranged shots, following NPCs, checking room ownership or saving a checkpoint in an empty slot.
+
 GothicTest 0.1.13 and runner 0.1.16 add [live control](docs/protocol.md#live-control) for sessions started with `gothic-test live` or the Studio Live panel. A headless game accepts commands on its own desktop. Use one game installation per client.
 
 GothicTest 0.1.14 and runner 0.1.17 add bound gameplay actions such as `draw`, `attack left`, `block 500` and `sheath`. Wait for the hero to finish drawing a weapon before attacking. The bridge keeps the startup view alive through the title menu so mods can insert views during rendering.

@@ -47,6 +47,15 @@ These reads do not call dialogue condition or information functions. Choices exp
 
 Entity IDs such as `npc:1` or `item:3` are opaque and world-local. The registry is cleared on load and world change. It resolves live objects before use and exposes no engine addresses. A scan uses the BSP, the hero's field of view and a ray to the object's bounds. Visible objects can still be unreachable. Navigation uses the regular movement binding and probes the floor and progress along the route.
 
+### Live maneuvers
+
+GothicTest 0.1.15 and runner 0.1.18 introduce Live maneuvers. A greeting with `maneuvers: true` enables these additions to protocol 1. Sequences, deadlines, observations over time and the rollback comparison live in the runner. No JSON plan is sent to the game.
+
+- `sense scan` reports NPC `targetingHero`, `attacking`, `moving`, `dead`, `routine` and `aiState`. The `enemy` ID is present only for a target visible in this scan. `sense access` and `sense ray` read portal ownership from the current or probed floor. Missing sector data yields null. Script permissions are unknown.
+- `sense ranged npc:N` reads weapon mode, control scheme, ammunition instance index and inventory count, the round in hand, aim, focus, native range, shot indicator and a moving projectile owned by the player. A hidden target has null distance and HP. The runner uses bound action and forward inputs.
+- `sense dialog` includes the current `snapshot` number when options are present. Choice IDs expire when the mode, partner, labels or subchoice scripts change. Only `sense choose choice:N:I` presses Enter. It never directly calls a script.
+- `sense inventory` unpacks the hero's stored inventory before listing stacks. `sense checkpoint N` is an explicit write. It saves through the normal game manager only to a currently empty, nonzero slot, then returns game state. Normal load resets world IDs.
+
 ## Shutdown diagnostics
 
 The `true` reply to `quit` acknowledges the command before engine teardown. Wait separately for process exit. The protocol is unchanged. On Windows the runner may set `GOTHIC_TEST_FAULT` to an unused absolute path in the run folder. Only the terminal quit path arms the observer. It lets Windows continue normal exception dispatch.

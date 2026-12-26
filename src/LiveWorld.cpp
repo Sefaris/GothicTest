@@ -1,4 +1,5 @@
 #include "LiveWorld.hpp"
+#include "LiveCombat.hpp"
 #include "Dialogue.hpp"
 #include "Inspect.hpp"
 #include "Waypoints.hpp"
@@ -80,7 +81,7 @@ void position(std::ostream& out, const zVEC3& p) {
     out << '[' << p.n[0] << ',' << p.n[1] << ',' << p.n[2] << ']';
 }
 
-void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen) {
+void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, const std::string& enemy) {
     const auto pos = v->GetPositionWorld();
     const float d = distance(pos, player->GetPositionWorld());
     const bool focused = player->GetFocusVob() == v;
@@ -96,6 +97,8 @@ void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen) {
             << ",\"instance\":" << text(npc->GetInstanceName()) << ",\"hp\":" << npc->attribute[NPC_ATR_HITPOINTS]
             << ",\"hostile\":" << bool(npc->IsHostile(player))
             << ",\"weaponMode\":" << npc->GetWeaponMode() << ",\"fighting\":" << bool(npc->enemy);
+        writeFighter(out, npc);
+        out << ",\"enemy\":" << (enemy.empty() ? "null" : quote(enemy));
         available = available && npc->IsHuman() && !npc->IsDead() && !npc->IsHostile(player);
     } else if (auto* item = v->CastTo<oCItem>()) {
         out << ",\"type\":\"item\",\"name\":" << text(item->GetName(0), true)
@@ -136,7 +139,9 @@ Reply probe(const Command& c) {
     std::ostringstream out;
     out << std::boolalpha << "{\"hit\":" << ray.found << ",\"distance\":" << ray.length << ",\"point\":";
     position(out, ray.position);
-    out << ",\"floor\":" << (floor.found ? std::to_string(floor.position.n[1]) : "null") << '}';
+    out << ",\"floor\":" << (floor.found ? std::to_string(floor.position.n[1]) : "null") << ",\"access\":";
+    writeAccess(out, floor.found ? ogame->GetWorld()->traceRayReport.foundPoly : nullptr);
+    out << '}';
     return {out.str()};
 }
 }
@@ -202,7 +207,18 @@ Reply LiveWorld::observe(const Command& c, int tick) {
         const bool seen = visible(v, fov);
         if (!seen && !diagnostic) continue;
         if (count++) out << ',';
-        describe(out, v, id(v), seen);
+        auto* npc = v->CastTo<oCNpc>();
+        // Identify only targets present and visible in this scan.
+        std::string enemy;
+        if (npc && npc->enemy && npc->enemy != player) {
+            for (const auto& candidate : objects) {
+                if (candidate.second == npc->enemy && visible(candidate.second, fov)) {
+                    enemy = id(candidate.second);
+                    break;
+                }
+            }
+        }
+        describe(out, v, id(v), seen, enemy);
         if (count >= limit) break;
     }
     const auto blocked = [&](float angle) { return trace(pos, direction(angle) * 100.f).found; };
@@ -235,7 +251,7 @@ Reply LiveWorld::entity(const Command& c) {
     }
     std::ostringstream out;
     out.precision(9);
-    describe(out, v, name, seen);
+    describe(out, v, name, seen, {});
     return {out.str()};
 }
 
@@ -247,6 +263,17 @@ Reply LiveWorld::run(const Command& c, int tick) {
         worldName_ = name;
     }
     const size_t n = c.keys.size();
+    if (c.name == "access" && !n) {
+        std::ostringstream out;
+        out << std::boolalpha;
+        writeAccess(out, player->groundPoly);
+        return {out.str()};
+    }
+    if (c.name == "ranged" && n == 1) {
+        auto* npc = resolve(c.keys[0])->CastTo<oCNpc>();
+        if (!npc) throw std::invalid_argument("Expected an NPC ID");
+        return rangedState(npc, visible(npc, 360));
+    }
     if (c.name == "scan" && n == 5) return observe(c, tick);
     if (c.name == "ray" && n == 2) return probe(c);
     if ((c.name == "inspect" && (n == 1 || (n == 2 && c.keys[1] == "all"))) ||
