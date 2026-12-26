@@ -48,7 +48,7 @@ std::wstring outputPath(const std::string& stem) {
         throw std::runtime_error("Invalid video report directory");
     path.back() = L'\\';
     path.append(stem.begin(), stem.end());
-    return path + L".mp4";
+    return path;
 }
 
 ComPtr<IMFMediaType> videoType(const GUID& format, VideoSize size, int fps) {
@@ -100,6 +100,7 @@ struct VideoRecorder::Writer {
     Apartment apartment;
     MediaFoundation media;
     const std::wstring path;
+    const bool video;
     VideoSize size{};
     ComPtr<IMFSinkWriter> sink;
     DWORD stream = 0;
@@ -109,7 +110,8 @@ struct VideoRecorder::Writer {
     bool created = false;
     bool complete = false;
 
-    explicit Writer(const std::string& stem) : path(outputPath(stem)) {}
+    Writer(const std::string& stem, bool withVideo)
+        : path(outputPath(stem) + (withVideo ? L".mp4" : L".m4a")), video(withVideo) {}
     ~Writer() {
         sink.Reset();
         if (created && !complete) DeleteFileW(path.c_str());
@@ -121,37 +123,43 @@ struct VideoRecorder::Writer {
                            path.c_str(), &file), "Cannot create MP4 in report directory");
         created = true;
         check(MFCreateSinkWriterFromURL(path.c_str(), file.Get(), nullptr, &sink), "Cannot open MP4 writer");
-        auto output = videoType(MFVideoFormat_H264, size, fps);
-        const auto bitrate = std::clamp(size.width * size.height * fps / 6, 3000000u, 60000000u);
-        check(output->SetUINT32(MF_MT_AVG_BITRATE, bitrate), "Invalid H.264 bitrate");
-        check(sink->AddStream(output.Get(), &stream), "Cannot add H.264 stream");
+        if (video) {
+            auto output = videoType(MFVideoFormat_H264, size, fps);
+            const auto bitrate = std::clamp(size.width * size.height * fps / 6, 3000000u, 60000000u);
+            check(output->SetUINT32(MF_MT_AVG_BITRATE, bitrate), "Invalid H.264 bitrate");
+            check(sink->AddStream(output.Get(), &stream), "Cannot add H.264 stream");
+        }
         if (audio) {
             check(sink->AddStream(audioType(true).Get(), &audioStream), "Cannot add AAC stream");
             check(sink->SetInputMediaType(audioStream, audioType(false).Get(), nullptr), "Windows AAC encoder unavailable");
         }
-        auto input = videoType(MFVideoFormat_RGB32, size, fps);
-        check(input->SetUINT32(MF_MT_DEFAULT_STRIDE, size.width * 4), "Invalid video row size");
-        check(sink->SetInputMediaType(stream, input.Get(), nullptr), "Windows H.264 encoder unavailable for this resolution");
+        if (video) {
+            auto input = videoType(MFVideoFormat_RGB32, size, fps);
+            check(input->SetUINT32(MF_MT_DEFAULT_STRIDE, size.width * 4), "Invalid video row size");
+            check(sink->SetInputMediaType(stream, input.Get(), nullptr), "Windows H.264 encoder unavailable for this resolution");
+        }
         check(sink->BeginWriting(), "Cannot start MP4 encoding");
     }
 };
 
-VideoRecorder::VideoRecorder(const std::string& stem, int fps, bool audio)
-    : clock{fps}, writer_(std::make_unique<Writer>(stem)) {
+VideoRecorder::VideoRecorder(const std::string& stem, int fps, bool audio, bool video)
+    : clock{fps}, writer_(std::make_unique<Writer>(stem, video)) {
     if (audio) writer_->audio = std::make_unique<GameAudio>();
 }
 
 VideoRecorder::~VideoRecorder() = default;
 
 bool VideoRecorder::hasAudio() const noexcept { return writer_->audio != nullptr; }
+bool VideoRecorder::hasVideo() const noexcept { return writer_->video; }
 
 void VideoRecorder::beginFrame() {
     if (writer_->audio) writer_->audio->beginFrame();
 }
 
-void VideoRecorder::write(const Frame& frame) {
+void VideoRecorder::write(const Frame* frame) {
     auto& w = *writer_;
-    const VideoSize size{frame.width, frame.height};
+    if (w.video && !frame) throw std::runtime_error("Missing video frame");
+    const VideoSize size = w.video ? VideoSize{frame->width, frame->height} : VideoSize{};
     if (size.width % 2 || size.height % 2)
         throw std::runtime_error("Choose an even width and height for H.264 recording");
     if (!w.sink) {
@@ -162,7 +170,7 @@ void VideoRecorder::write(const Frame& frame) {
         throw std::runtime_error("Video resolution changed while recording");
 
     const DWORD bytes = size.width * size.height * 4;
-    if (frame.pixels.size() != bytes) throw std::runtime_error("Invalid video frame size");
+    if (w.video && frame->pixels.size() != bytes) throw std::runtime_error("Invalid video frame size");
     // Absolute timestamps in 100 ns units prevent drift in long 60 fps clips.
     const auto timestamp = w.frames * 10000000 / clock.fps;
     const auto next = (w.frames + 1) * 10000000 / clock.fps;
@@ -171,7 +179,7 @@ void VideoRecorder::write(const Frame& frame) {
         writeSample(*w.sink.Get(), w.audioStream, w.audio->read(count),
                     count * AudioBuffer::bytesPerFrame, timestamp, next - timestamp);
     }
-    writeSample(*w.sink.Get(), w.stream, frame.pixels.data(), bytes, timestamp, next - timestamp);
+    if (w.video) writeSample(*w.sink.Get(), w.stream, frame->pixels.data(), bytes, timestamp, next - timestamp);
     ++w.frames;
 }
 
@@ -182,7 +190,7 @@ std::string VideoRecorder::finish() {
     w.complete = true;
     return "{\"frames\":" + std::to_string(w.frames) + ",\"width\":" + std::to_string(w.size.width) +
         ",\"height\":" + std::to_string(w.size.height) + ",\"fps\":" + std::to_string(clock.fps) +
-        (w.audio ? ",\"audio\":true}" : "}");
+        (w.video ? "" : ",\"video\":false") + (w.audio ? ",\"audio\":true}" : "}");
 }
 
 } // namespace gothicTest

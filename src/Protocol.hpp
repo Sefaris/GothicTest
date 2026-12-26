@@ -12,10 +12,11 @@ enum class Action {
     TradeStock, TradeBuy, TradeSell, TradeOffer, TradeRequest, TradeAccept, TradeReset, TradeClose,
     Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob,
     StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected,
-    LoadingShot, Type, WorldReady, Camera, ResetCamera, Hud
+    LoadingShot, Type, Text, WorldReady, Camera, ResetCamera, Hud, HitHero
 };
 
 using CameraPose = std::array<float, 7>;
+enum class DamageType { Barrier, Blunt, Edge, Fire, Fly, Magic, Point, Fall };
 
 struct Command {
     Action action;
@@ -27,6 +28,9 @@ struct Command {
     std::vector<int> loadingTargets{};
     bool recordLoading = false;
     CameraPose pose{};
+    int element = -1; // Scalar global unless the command specifies an array index.
+    DamageType damageType = DamageType::Edge;
+    bool video = true;
 };
 
 struct Reply {

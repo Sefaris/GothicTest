@@ -73,7 +73,20 @@ int main() {
         alphaFields({0, false}) != R"(,"numAlphaPolys":0,"alphaLimitReached":false)" ||
         alphaFields({271, true}) != R"(,"numAlphaPolys":271,"alphaLimitReached":true)") return 30;
     const auto chord = parse("key CTRL+UP 12");
+    const auto element = parse("setglobalat FLAGS 4094 -2147483648");
+    if (element.action != Action::SetGlobal || element.element != 4094 || element.number != INT32_MIN ||
+        element.name != "FLAGS" || parse("globalat FLAGS 0").element != 0 ||
+        parse("globalat FLAGS 3").action != Action::Global || parse("global FLAGS").element != -1 ||
+        parse("setglobal FLAGS 3").element != -1) return 63;
+    const auto impact = parse("hithero WOLF 10 EDGE");
+    if (impact.action != Action::HitHero || impact.name != "WOLF" || impact.number != 10 ||
+        impact.damageType != DamageType::Edge || !parse("hithero - 10 FALL").name.empty() ||
+        parse("hithero - 1 POINT").damageType != DamageType::Point) return 64;
+    if (parse("text c499").action != Action::Text || parse("text c499").name != u8"ę") return 65;
     const auto camera = parse("camera -12.5 2 3 4 5 6 65");
+    const auto titlePose = parse("menu camera 1 2 3 4 5 6 65");
+    if (titlePose.action != Action::Menu || titlePose.name != "camera" || titlePose.pose[6] != 65 ||
+        titlePose.number != 1 || parse("menu camera reset").name != "resetCamera") return 66;
     if (camera.action != Action::Camera || camera.pose[0] != -12.5f || camera.pose[6] != 65 ||
         parse("camera reset").action != Action::ResetCamera || parse("hud hide").action != Action::Hud ||
         parse("worldready").action != Action::WorldReady) return 62;
@@ -101,6 +114,8 @@ int main() {
     if (smooth.renders(1) != 1 || smooth.renders(1) != 2 || smooth.renders(38) != 57 ||
         normal.renders(1) != 1 || normal.renders(300) != 300) return 10;
     const auto video = parse("startvideo 1-002-City 60");
+    const auto voice = parse("startvideo 1-002-Voice 40 audio-only");
+    if (!video.video || voice.video || !voice.audio || voice.number != 40) return 70;
     if (video.action != Action::StartVideo || video.name != "1-002-City" || video.number != 60 || video.audio ||
         !parse("startvideo 1-002-City 60 audio").audio || !parse("startvideo 1-002-City 40 audio").audio ||
         parse("startvideo 2-1-test 40").number != 40 ||
@@ -136,6 +151,11 @@ int main() {
         parse("menu LEFT").name != "LEFT" || parse("menu RIGHT").name != "RIGHT" ||
         parse("menu WHEELUP").name != "WHEELUP" || parse("menu WHEELDOWN").name != "WHEELDOWN" ||
         parse("menu WHEELUP").action != Action::Menu || parse("menu WHEELDOWN").number != 2) return 20;
+    if (parse("menu SC_36").name != "SC_36" || parse("menu SC_237").number != 2) return 71;
+    if (parse("menu MOUSE_RIGHT").name != "MOUSE_RIGHT" || parse("menu MOUSE_LEFT").action != Action::Menu ||
+        parse("menu MOUSE_MIDDLE").number != 2) return 72;
+    const auto menuMotion = parse("menu mousemove -10 15");
+    if (menuMotion.action != Action::Menu || menuMotion.x != -10 || menuMotion.z != 15 || menuMotion.number != 1) return 73;
     if (parse("save 1").action != Action::Save || parse("save 1").number != 1 ||
         parse("save 20").number != 20) return 21;
     if (parse("newgame").action != Action::NewGame || parse("load 20").number != 20 || parse("advance 1").action != Action::Advance ||
@@ -160,11 +180,16 @@ int main() {
                        "type", "type 1", "type 0d", "type 414z", "type 41 42", "type 00",
                        "camera 0 0 0 0 1 0 65", "camera 0 0 0 1 1 1 0", "camera nan 0 0 1 1 1 65",
                        "camera reset a", "camera 1 2 3 4 5 6 65 extra", "hud clear", "worldready 1",
+                       "menu camera reset a", "menu camera", "menu camera 1 2 3 1 4 3 65",
                        "key CTRL+ 1", "key +UP 1", "key CTRL++UP 1", "key CTRL+UP+CTRL 1",
                        "key CTRL+up 2", "key CTRL+UP 0", "key CTRL+UP 301", "key CTRL+UP 1 2",
                        "key CTRL+UP,X 1", "menu CTRL+UP", "npc A+B",
                        "menu journal 1", "menu escape 1", "menu LEFT 2", "menu RIGHT 3", "menu journal open",
                        "menu WHEELDOWN 2", "menu WHEELUP 1", "menu WHEEL", "menu MOUSE_WHEELDOWN",
+                       "menu SC_0", "menu SC_238", "menu SC_-1", "menu SC_1x", "menu SC_30 1",
+                       "menu MOUSE_RIGHT 2", "menu MOUSE_UNKNOWN",
+                       "menu mousemove 3", "menu mousemove 1 2 3", "menu mousemove -32769 10",
+                       "startvideo 1-x 40 audio-only extra",
                        "save", "save 0", "save 21", "save -1", "save 2x", "save 1 2",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
                        "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",
@@ -174,6 +199,11 @@ int main() {
                        "give ITEM -1", "give ITEM 10001", "walk WP 0", "talk", "choose X Y", "skip 1",
                        "offers", "offers DIA_A extra", "journal A.B", "journal A B",
                        "play 1", "setglobal FOO", "setglobal A.B 1", "setglobal X 2147483648", "setglobal X 0 1",
+                       "globalat FLAGS", "globalat FLAGS 0 1", "globalat FLAGS -1", "globalat FLAGS 4095",
+                       "setglobalat FLAGS 0", "setglobalat A.B 0 1", "setglobalat X 0 2147483648", "setglobalat X 0 1 2",
+                       "hithero", "hithero WOLF 10", "hithero WOLF 0 EDGE", "hithero WOLF 10 INVALID",
+                       "hithero WOLF 10 EDGE 2", "hithero A.B 3 FALL", "hithero - 1000001 FIRE",
+                       "text", "text 0a", "text 0", "text xx", "text 61 62",
                        "equip", "equip SWORD 1", "waituntil 24 0", "waituntil 1", "waituntil 0 60", "simulatekill A.B",
                        "goto WP 0", "goto WP 301", "simulatehit", "take HERB 3", "loot A.B", "useitem", "usemob X Y", "vob", "vob A B", "vob BAD.NAME",
                        "place 1 2", "place 1 2 3 4", "move 0 0 -1", "place 0 NaN 0"}) {

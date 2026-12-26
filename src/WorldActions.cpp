@@ -68,9 +68,10 @@ void giveItem(const std::string& name, int count) {
 void equipItem(const std::string& name) {
     auto item = player->inventory2.IsIn(itemIndex(name), 1);
     if (!item) throw std::runtime_error("Item not in inventory: " + name);
-    if (item->mainflag != ITM_CAT_NF && item->mainflag != ITM_CAT_ARMOR)
-        throw std::runtime_error("Expected a melee weapon or armor: " + name);
-    if (item == player->GetEquippedMeleeWeapon() || item == player->GetEquippedArmor()) return;
+    if (item->mainflag != ITM_CAT_NF && item->mainflag != ITM_CAT_FF && item->mainflag != ITM_CAT_ARMOR)
+        throw std::runtime_error("Expected a melee weapon, ranged weapon or armor: " + name);
+    if (item == player->GetEquippedMeleeWeapon() || item == player->GetEquippedRangedWeapon() ||
+        item == player->GetEquippedArmor()) return;
     if (!player->CanUse(item)) throw std::runtime_error("Item requirements not met: " + name);
     player->EquipItem(item);
 }
@@ -143,9 +144,12 @@ void useMob(const std::string& scheme) {
     mob->StartInteraction(player);
 }
 
-void simulateHit(const std::string& name, bool monsterOnly) {
+namespace {
+oCNpc& nearbyNpc(const std::string& name, bool monsterOnly) {
     const int id = parser->GetIndex(zSTRING(name.c_str()));
-    if (id < 0) throw std::invalid_argument("Unknown monster: " + name);
+    const auto* symbol = id >= 0 ? parser->GetSymbol(id) : nullptr;
+    if (!symbol || symbol->type != zPAR_TYPE_INSTANCE || parser->GetBaseClass(id) != parser->GetIndex("C_NPC"))
+        throw std::invalid_argument("Unknown NPC: " + name);
     oCNpc* target = nullptr;
     float nearest = 2000.f;
     for (auto node = ogame->GetGameWorld()->voblist_npcs->next; node; node = node->next) {
@@ -159,10 +163,36 @@ void simulateHit(const std::string& name, bool monsterOnly) {
         }
     }
     if (!target) throw std::runtime_error((monsterOnly ? "No living monster nearby: " : "No living NPC nearby: ") + name);
-    if (target->HasFlag(NPC_FLAG_IMMORTAL)) throw std::runtime_error("Target is immortal: " + name);
+    return *target;
+}
+
+unsigned long damageMask(DamageType type) {
+    switch (type) {
+    case DamageType::Barrier: return oEDamageType_Barrier;
+    case DamageType::Blunt: return oEDamageType_Blunt;
+    case DamageType::Edge: return oEDamageType_Edge;
+    case DamageType::Fire: return oEDamageType_Fire;
+    case DamageType::Fly: return oEDamageType_Fly;
+    case DamageType::Magic: return oEDamageType_Magic;
+    case DamageType::Point: return oEDamageType_Point;
+    case DamageType::Fall: return oEDamageType_Fall;
+    }
+    throw std::invalid_argument("Unknown damage type");
+}
+}
+
+void hitHero(const Command& command) {
+    const auto mask = damageMask(command.damageType);
+    auto* attacker = command.name.empty() ? nullptr : &nearbyNpc(command.name, false);
+    player->OnDamage(attacker, attacker, static_cast<float>(command.number), mask, player->GetPositionWorld());
+}
+
+void simulateHit(const std::string& name, bool monsterOnly) {
+    auto& target = nearbyNpc(name, monsterOnly);
+    if (target.HasFlag(NPC_FLAG_IMMORTAL)) throw std::runtime_error("Target is immortal: " + name);
     // Let the engine and ZS_Dead handle death, experience and quest reactions.
-    target->OnDamage(player, player, 10000.f, oEDamageType_Edge, target->GetPositionWorld());
-    if (monsterOnly && !target->IsDead()) throw std::runtime_error("Monster survived simulated hit: " + name);
+    target.OnDamage(player, player, 10000.f, oEDamageType_Edge, target.GetPositionWorld());
+    if (monsterOnly && !target.IsDead()) throw std::runtime_error("Monster survived simulated hit: " + name);
 }
 
 } // namespace gothicTest::GT_VARIANT

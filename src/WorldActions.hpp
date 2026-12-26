@@ -7,6 +7,7 @@ int itemIndex(const std::string& name);
 void goToWaypoint(const std::string& name);
 void giveItem(const std::string& name, int count);
 void equipItem(const std::string& name);
+void hitHero(const Command& command);
 void simulateHit(const std::string& name, bool monsterOnly);
 void takeItem(const std::string& name);
 void lootItem(const std::string& name);

@@ -28,11 +28,19 @@ Open menu replies include the boolean `inGame` from `zCMenu::inGameMenu`. The cu
 
 After a successful world load, use `menu pause` from gameplay to open the native in-game menu. Menu navigation and `shot` remain available. World commands require resuming first. At the root, `menu ESC` resumes the existing session and returns an empty name and null item and label. ESC in a submenu returns to its parent as usual. The simulation frame counter stays unchanged during navigation.
 
-Use `menu journal` from active gameplay outside dialogue and inventory to pause and open the native log. Replies include a `journal` object with `tab` (active, completed, failed or notes), `focus` (tabs, list or content), `count`, zero-based `index`, `title` and full `content`. The last three fields are null on empty tabs. The existing `journal` query reads the game log directly when gameplay is active.
+Use `menu journal` from active gameplay outside dialogue and inventory to pause and open the native log. Replies include a `journal` object with `tab` (active, completed, failed, notes or custom), `focus` (tabs, list or content), `count`, zero-based `index`, `title` and full `content`. The last three fields are null on empty tabs. The existing `journal` query reads the game log directly when gameplay is active.
+
+An item without a native list reports `tab: "custom"`, focus `tabs`, count zero and no topic selection. Read the menu's `item` and `label` to distinguish actions. `menu ENTER` calls the active journal's event handler. If it exits, the reply has an empty name and null item and label, as on ESC. A mod may open a panel on the next gameplay tick.
+
+Before loading, use `menu camera X Y Z TX TY TZ FOV` with the same coordinates as the gameplay camera. The menu must render a 3D world with a connected camera. The override applies during rendering and persists across menu frames. `menu camera reset` restores the usual view. Both return a menu snapshot after one render. Loading a world clears the override.
 
 UP and DOWN navigate the focused control. ENTER or RIGHT enters a nonempty list or opens its selected entry. ESC or LEFT returns to the previous level. ESC on the tabs resumes the game. Use `menu advance N` to redraw and `shot` to capture any of these screens.
 
 `menu WHEELUP` and `menu WHEELDOWN` deliver one `MOUSE_WHEELUP` or `MOUSE_WHEELDOWN` event to the current menu or focused journal control before rendering the reply. The bridge never repeats the event during redraws or substitutes an arrow when the control ignores it. These protocol 1 additions take no count argument.
+
+`menu SC_36` sends the physical J key. Use decimal DirectInput scan codes from 1 through 237. Native menu handlers process navigation and mod shortcuts. The bridge steps blocking list and viewer transitions explicitly. When a handler resumes gameplay the reply can include `"resumed":true` with an empty menu name and null item and label. Existing menu wire names still work. `walk` queries the current `GAME_UP` binding.
+
+`menu MOUSE_LEFT`, `menu MOUSE_MIDDLE` and `menu MOUSE_RIGHT` send the corresponding `MOUSE_BUTTONLEFT`, `MOUSE_BUTTONMID` and `MOUSE_BUTTONRIGHT` events. The active menu can consume the event, request activation or return to its parent. The bridge steps the resulting selection without re-sending a keyboard event. `menu mousemove DX DY` exposes signed 16-bit deltas through `GetMousePos()` for one menu render. Wheel deltas are also available for one render.
 
 In the title and pause menus, `menu LEFT` and `menu RIGHT` adjust the selected choice or slider through the native menu handler. The optional `value` field contains the localized choice text or numeric slider position. Unadjustable items reject those keys. These commands extend protocol 1 without changing existing required fields.
 
@@ -54,9 +62,10 @@ The optional `GOTHIC_TEST_TEXT_MAP` variable contains space-separated decimal by
 | --- | --- |
 | `GOTHIC_TEST_SESSION` | Selects the named pipe. Pass it only to the child process. |
 | `GOTHIC_TEST_HEADED=1` | Enables visible pacing, message pumping and manual handoff. |
-| `GOTHIC_TEST_HEADLESS=1` | Tells the bridge to skip movie playback. The desktop helper in runner 0.1.2 and later launches the game on an isolated desktop with `-zNoSound -zNoMusic` to disable audio at startup. |
+| `GOTHIC_TEST_HEADLESS=1` | Tells the bridge to skip movie playback. The desktop helper in runner 0.1.2 and later launches the game on an isolated desktop with `-zNoSound -zNoMusic` by default. |
+| `GOTHIC_TEST_HEADLESS_AUDIO=1` | Keep sound and music enabled on the hidden desktop. Set before the helper starts. Movie skipping stays active. |
 | `GOTHIC_TEST_CAPTURE=0` | Disables screenshot capture. |
-| `GOTHIC_TEST_VIDEO_DIR` | Absolute directory for completed MP4 clips. The runner creates a fresh directory per run. Only required for video. |
+| `GOTHIC_TEST_VIDEO_DIR` | Absolute directory for completed MP4 and M4A clips. The runner creates a fresh directory per run. Only required for recording. |
 | `GOTHIC_TEST_SPEED` | Visible playback multiplier from 1 to 8. Defaults to 5. |
 | `GOTHIC_TEST_LANGUAGE` | Decodes game text with Windows code pages 1250 for pl, 1251 for ru and 1252 for en or de. Other values use the Windows ANSI code page. |
 
@@ -92,7 +101,8 @@ These are ZenGin values. A replacement renderer can bypass the engine's alpha po
 | `vob NAME` | First named world object or `null` if missing. Returns `visual` (engine name or `null`), `showVisual` (bool), `animation` and fractional `frame` for the first morph channel (both `null` without a channel). Offscreen animations may pause. Lookup uses the identifier syntax and never advances time. |
 | `npc ID` | Array of matching character snapshots. Check the active flag before using a position. |
 | `item ID`, `give ID N` | Read the hero's item count or grant 1–10000 units directly. |
-| `equip ID` | Equip an owned melee weapon or armor if the hero meets the requirements. |
+| `equip ID` | Equip an owned melee weapon, ranged weapon or armor through CanUse and EquipItem. |
+| `hithero ATTACKER DAMAGE TYPE` | Pass raw damage (1–1000000) to the hero's OnDamage and advance one tick. Use the nearest matching living NPC within 20 m or `-` for no attacker. TYPE is BARRIER, BLUNT, EDGE, FIRE, FLY, MAGIC, POINT or FALL. |
 | `simulatekill ID` | Simulate a lethal hit on a nearby living monster of this instance. Experience comes from game scripts. |
 | `simulatehit ID` | Apply an edge hit to the closest living NPC of this instance within 20 m. Immortal targets are rejected. Check death or unconsciousness separately. |
 | `take ID` | Pick up the closest loose item of this instance within 3.5 m. |
@@ -100,13 +110,14 @@ These are ZenGin values. A replacement renderer can bypass the engine's alpha po
 | `useitem ID` | Start using an owned item. Advance until its effect is observable. |
 | `usemob SCHEME` | Start a nearby interaction after the engine checks its requirements. |
 | `global ID`, `setglobal ID VALUE` | Read or force a signed 32-bit script integer. Writes are limited to mutable scalar globals and return the resulting value. |
+| `globalat ID INDEX`, `setglobalat ID INDEX VALUE` | Read or force one signed 32-bit global integer array element and return its value. INDEX starts at zero and must be less than the symbol's element count. Class fields and scalar symbols are rejected. Constants and externals cannot be written. |
 | `journal [TOPIC]` | Array of journal topics. Pass a string symbol to filter by the localized heading. |
 | `talk NPC`, `choose INFO` | Start a conversation or select an active dialogue option. Advance until a choice, merchant window or dialogue end. |
 | `offers INFO`, `knows INFO` | Boolean. Check the current choice menu or whether information has been told. |
 | `skip` | Advance spoken dialogue for one accelerated interval. |
 | `shot` | JSON width and height followed by tightly packed four-byte BGRA pixels. The client encodes the PNG. |
-| `startvideo STEM FPS [audio]` | Arm one recording. Returns `true`. FPS is 60 or 40. The optional literal `audio` enables game audio in windowed mode. |
-| `stopvideo` | Finalize the MP4 and return JSON with `width`, `height`, `fps` and `frames`. Clips with an audio track also return `"audio":true`. |
+| `startvideo STEM FPS [audio\|audio-only]` | Arm one recording at 40 or 60 fps. Use `audio` for MP4 with sound or `audio-only` for M4A. Returns `true`. |
+| `stopvideo` | Finalize the recording and return JSON with `width`, `height`, `fps` and `frames`. Clips with an audio track also return `"audio":true`. M4A also returns `"video":false` with zero dimensions. `frames` counts audio ticks at the requested rate. |
 
 Use `X` for the physical X key. The three key commands also accept `MOUSE_LEFT`, `MOUSE_MIDDLE` and `MOUSE_RIGHT`. Keys bound to the same action keep the action active until the last release. Motion goes to ZenGin's mouse queries and leaves the desktop pointer alone.
 
@@ -125,6 +136,8 @@ The keyboard accepts `SC_<decimal>` physical scan codes in the DirectInput keybo
 From 0.1.10, `key`, `keydown` and `keyup` accept `B`, `C`, `V`, `N`, `F2`, `4` and `ESCAPE` in addition to the earlier keys. Send one command per letter. With default bindings, use B, M, A, R, V, I, N, B, then F2. Use ESCAPE to dismiss the console and B, 4, 2, B to disable test mode. Use `menu escape` to open the pause menu.
 
 While the native character screen is open, `advance` renders the screen and keeps the world paused. Keyboard commands, `state`, `npc`, `global`, `item`, screenshots and video remain available. The engine processes the code before the closing key returns its snapshot. A load, new game, handoff or quit first unwinds the native screen. Mods that replace this screen handle the same input through their own callbacks.
+
+With F2 closed, `text HEX` sends printable UTF-8 editor text, one scalar per tick. The bridge sends WM_UNICHAR when supported or WM_CHAR to the game's window. A plugin polling GetChar can consume one byte per tick in the configured game code page. A Unicode window can receive characters outside that page. An ANSI-only field requires representable characters. Split requests at Unicode scalar boundaries. This path does not press physical gameplay keys.
 
 ### World frames and camera
 
@@ -152,7 +165,7 @@ Expect 160 frames at 40 fps, even with PNG capture disabled. In the title menu, 
 
 The simulation counter and command durations use 40 logical ticks per second of ordinary gameplay. At 60 fps the adapter runs three shorter engine steps every two ticks, keeping the fractional remainder across commands. At 40 fps it uses the standard step. Dialogue skipping still accelerates speech. The writer timestamps every render independently of wall time, so headless speed and visible playback multipliers do not set the MP4 rate.
 
-For `startvideo 1-001-Walk 60 audio`, the bridge uses [WASAPI process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/) for the current process tree on Windows build 20348 or later. Unsupported capture and headless requests fail explicitly. There is no system audio fallback. Older video-only bridges reject the extra argument. Omit it for silent clips.
+For `startvideo 1-001-Walk 60 audio`, the bridge uses [WASAPI process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/) for the current process tree on Windows build 20348 or later. Unsupported capture and requests in muted sessions fail explicitly. There is no system audio fallback. Older video-only bridges reject the extra argument. Omit it for silent clips. `startvideo 1-001-Voice 40 audio-only` bypasses video encoding and framebuffer readback for the recording. Explicit screenshots remain independent.
 
 Audio capture starts on the first recorded gameplay or menu render. The game mix paces the clip at normal speed, overriding the window multiplier until stop. Each render consumes 800 stereo PCM frames at 60 fps or 1,200 at 40 fps. Both MP4 tracks use the same timestamps. AAC encoding uses 48 kHz and 192 kb/s. The bridge drops stale mixer output after a long pause or stall. Use full dialogue playback and a resolution that can be encoded in real time.
 

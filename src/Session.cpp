@@ -81,7 +81,9 @@ bool Session::serve() {
         timeMultiplier_ = timeMultiplier(multiplier[0]);
     char headed[2]{};
     visible_ = GetEnvironmentVariableA("GOTHIC_TEST_HEADED", headed, 2) == 1 && headed[0] == '1';
-    if (!visible_) silenceGame();
+    char audio[2]{};
+    soundEnabled_ = visible_ || (GetEnvironmentVariableA("GOTHIC_TEST_HEADLESS_AUDIO", audio, 2) == 1 && audio[0] == '1');
+    if (!soundEnabled_) silenceGame();
     if (zinput) zinput->SetDeviceEnabled(zINPUT_MOUSE, 0);
     if (visible_ && hWndApp) {
         // Keep the game next to Studio without stealing focus on each step.
@@ -221,7 +223,7 @@ void Session::load(int slot) {
     // We replace the main menu loop. Its startup view otherwise stays on
     // top of the 3D scene, even after the world is ready and the HUD updates.
     if (manager_.initScreen) manager_.InitScreen_Close();
-    if (!visible_) silenceGame();
+    if (!soundEnabled_) silenceGame();
     ogame->SetShowPlayerStatus(1);
     if (ogame->IsOnPause()) ogame->Unpause();
     frame_ = 0;
@@ -266,9 +268,9 @@ void Session::save(int slot) {
 Reply Session::run(const Command& command) {
     if (command.action == Action::StartVideo) {
         if (video_) throw std::runtime_error("Video recording already active");
-        if (command.audio && !visible_) throw std::runtime_error("Game audio requires --headed");
-        if (!capture_) initDxCapture();
-        video_ = std::make_unique<VideoRecorder>(command.name, command.number, command.audio);
+        if (command.audio && !soundEnabled_) throw std::runtime_error("Game audio requires --headed or --headless-audio");
+        if (command.video && !capture_) initDxCapture();
+        video_ = std::make_unique<VideoRecorder>(command.name, command.number, command.audio, command.video);
         return {"true"};
     }
     if (command.action == Action::StopVideo) {
@@ -324,6 +326,11 @@ Reply Session::run(const Command& command) {
         break;
     }
     case Action::Give: giveItem(command.name, command.number); break;
+    case Action::HitHero:
+        if (player->IsDead()) throw std::runtime_error("Expected a living hero");
+        hitHero(command);
+        advance(1);
+        break;
     case Action::WaitUntil:
     case Action::Equip:
     case Action::Take:
@@ -372,7 +379,7 @@ Reply Session::run(const Command& command) {
         if (distanceTo(command) <= command.number) break;
         faceTarget(command);
         {
-            KeyHold key(KEY_W);
+            KeyHold key(forwardKey());
             key.dispatch();
             for (int i = 0; i < 90 && !inDialogue() && distanceTo(command) > command.number; ++i) {
                 faceTarget(command);
@@ -417,6 +424,18 @@ Reply Session::run(const Command& command) {
     case Action::ResetCamera: view_.pose.reset(); advance(1); break;
     case Action::Hud: view_.hideHud = command.name == "hide"; advance(1); break;
     case Action::Type: typeConsole(command.name); advance(1); break;
+    case Action::Text: {
+        const auto chars = decodeText(command.name);
+        for (std::size_t i = 0; i < chars.size(); ++i) {
+            unsigned point = chars[i];
+            // Strict UTF-8 decoding guarantees complete UTF-16 pairs.
+            if (point >= 0xd800 && point <= 0xdbff)
+                point = 0x10000 + ((point - 0xd800) << 10) + (chars[++i] - 0xdc00);
+            TextInput character(point);
+            advance(1);
+        }
+        break;
+    }
     case Action::Advance: advance(command.number); break;
     case Action::NewGame:
     case Action::Load: break;

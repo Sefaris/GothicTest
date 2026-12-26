@@ -36,6 +36,7 @@ public:
     LoadingCapture(const LoadingCapture&) = delete;
     LoadingCapture& operator=(const LoadingCapture&) = delete;
     static LoadingCapture* active();
+    bool needsImage() const { return !samples_.empty() || (video_ && video_->hasVideo()); }
     void record(int percent) noexcept;
     Reply finish(Reply state);
     Frame take(int index);

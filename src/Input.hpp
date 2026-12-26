@@ -6,7 +6,20 @@
 namespace gothicTest::GT_VARIANT {
 
 int keyCode(const std::string& name);
-int menuWheelCode(const std::string& name);
+int menuKeyCode(const std::string& name);
+int forwardKey();
+unsigned gameCodePage();
+std::wstring decodeText(const std::string& utf8);
+
+// Expose one code-page byte only for the tick that delivers this character.
+class TextInput {
+public:
+    explicit TextInput(unsigned point);
+    ~TextInput();
+    TextInput(const TextInput&) = delete;
+    TextInput& operator=(const TextInput&) = delete;
+    static int take();
+};
 
 class KeyHold {
     std::vector<int> codes_;

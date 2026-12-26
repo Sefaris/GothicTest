@@ -9,8 +9,9 @@ namespace {
 thread_local WorldView* active = nullptr;
 }
 
-void WorldView::render() {
+void WorldView::render(zCMenu* title) {
     drawn = false;
+    titleScene = title != nullptr;
     struct Restore {
         WorldView* previous;
         int hud;
@@ -21,17 +22,25 @@ void WorldView::render() {
     } restore{active, hideHud ? ogame->GetShowPlayerStatus() : -1};
     active = this;
     if (hideHud) ogame->SetShowPlayerStatus(0);
-    ogame->Render();
+    if (title) title->Render();
+    else ogame->Render();
 }
 
 CameraOverride::CameraOverride(zCWorld& world, zCCamera& camera) {
-    if (!active || !ogame || &world != ogame->GetGameWorld() ||
-        !camera.connectedVob || camera.connectedVob != ogame->GetCameraVob()) return;
-    active->drawn = true;
+    if (!active || !camera.connectedVob) return;
+    if (active->titleScene) {
+        // A mod can render its title through the game session or the native menu world.
+        if (!(&world == zCMenu::world && &camera == zCMenu::camera) &&
+            !(ogame && &world == ogame->GetGameWorld() && &camera == ogame->GetCamera())) return;
+    } else {
+        if (!ogame || &world != ogame->GetGameWorld() || camera.connectedVob != ogame->GetCameraVob()) return;
+        active->drawn = true;
+    }
     if (!active->pose || !screen) return;
     const auto& p = *active->pose;
     const float aspect = float(screen->nax(8192)) / screen->nay(8192);
     if (!std::isfinite(aspect) || aspect <= 0) return;
+    active->drawn = true;
     camera_ = &camera;
     camera.GetFOV(horizontal_, vertical_);
     transform_ = camera.connectedVob->trafoObjToWorld;

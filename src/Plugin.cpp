@@ -6,6 +6,7 @@
 #include "Session.hpp"
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <Union/Hook.h>
 #include <ZenGin/zGothicAPI.h>
 
@@ -25,6 +26,14 @@ auto originalWorld = on(addresses.worldRender, &drawWorld);
 void __fastcall drawWorld(zCWorld* world, void* edx, zCCamera& camera) {
     CameraOverride view(*world, camera);
     originalWorld(world, edx, camera);
+}
+
+using InputChar = decltype(std::declval<zCInput_Win32&>().GetChar());
+InputChar __fastcall readChar(zCInput_Win32*, void*);
+auto originalChar = on(addresses.getChar, &readChar);
+InputChar __fastcall readChar(zCInput_Win32* input, void* edx) {
+    const int value = TextInput::take();
+    return value < 0 ? originalChar(input, edx) : static_cast<InputChar>(value);
 }
 
 int __fastcall pressed(zCInput_Win32* input, void* edx, int key);
@@ -124,7 +133,7 @@ void __fastcall progressDraw(zCViewProgressBar* bar, void* edx) {
     if (!loading || !ogame || !ogame->load_screen || bar != ogame->progressBar)
         return originalProgressDraw(bar, edx);
     const int percent = bar->percent;
-    FrameCapture frame(true);
+    FrameCapture frame(loading->needsImage());
     originalProgressDraw(bar, edx);
     loading->record(percent);
 }

@@ -11,9 +11,12 @@ Frame capture();
 // even if the runner has disabled PNG screenshots.
 template<class Draw>
 void renderFrame(bool screenshot, VideoRecorder* video, Draw draw) {
-    FrameCapture frame(screenshot || video);
+    FrameCapture frame(screenshot || (video && video->hasVideo()));
     if (video) video->beginFrame();
     draw();
-    if (video) video->write(capture());
+    if (video && video->hasVideo()) {
+        const auto image = capture();
+        video->write(&image);
+    } else if (video) video->write(nullptr);
 }
 }

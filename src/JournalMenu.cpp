@@ -1,5 +1,4 @@
 #include "JournalMenu.hpp"
-#include "Input.hpp"
 #include <stdexcept>
 #include <ZenGin/zGothicAPI.h>
 
@@ -33,7 +32,8 @@ JournalTab selectedTab(oCMenu_Log& menu) {
     if (id == "MENU_ITEM_SEL_MISSIONS_OLD" && menu.listItemOld) return {"completed", menu.listItemOld};
     if (id == "MENU_ITEM_SEL_MISSIONS_FAILED" && menu.listItemFailed) return {"failed", menu.listItemFailed};
     if (id == "MENU_ITEM_SEL_LOG" && menu.listItemLog) return {"notes", menu.listItemLog};
-    throw std::runtime_error("Unsupported journal tab");
+    // Mods can add selectable actions without a native topic list.
+    return {"custom", nullptr};
 }
 
 void populateJournal(oCMenu_Log& menu) {
@@ -44,7 +44,7 @@ void populateJournal(oCMenu_Log& menu) {
     menu.SetLogTopics(oCLogManager::GetLogManager().m_lstTopics);
     const auto tab = selectedTab(menu);
     menu.SetInfo(menu.GetActiveItem());
-    tab.list->Show();
+    if (tab.list) tab.list->Show();
 }
 
 void leaveJournal(oCMenu_Log& menu, JournalFocus focus) {
@@ -56,21 +56,22 @@ void leaveJournal(oCMenu_Log& menu, JournalFocus focus) {
 
 // The engine's list and text Run loops wait for another key. Step the same
 // controls individually so the pipe can still service screenshots and ESC.
-void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, const std::string& key) {
-    if (key == "advance") return;
-    const bool back = key == "ESC" || key == "LEFT";
-    const bool forward = key == "ENTER" || key == "RIGHT";
-    const int wheel = menuWheelCode(key);
-    auto& list = *selectedTab(menu).list;
+void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, int key) {
+    if (!key) return;
+    const bool back = key == KEY_ESCAPE || key == KEY_LEFT || key == MOUSE_BUTTONRIGHT;
+    const bool forward = key == KEY_RETURN || key == KEY_RIGHT || key == KEY_NUMPADENTER || key == MOUSE_BUTTONLEFT;
+    const auto tab = selectedTab(menu);
     if (focus == JournalFocus::Tabs) {
-        if (wheel || key == "UP" || key == "DOWN") {
-            list.Hide();
-            if (wheel) menu.HandleEvent(wheel);
-            else if (key == "UP") menu.PreviousOption();
-            else menu.NextOption();
-            menu.SetInfo(menu.GetActiveItem());
-            selectedTab(menu).list->Show();
-        } else if (forward && list.m_list.GetNumInList() > 0) {
+        if (!forward || !tab.list) {
+            auto* previous = menu.GetActiveItem();
+            menu.HandleEvent(key);
+            if (menu.m_exitState == zCMenu::GO && previous != menu.GetActiveItem()) {
+                if (tab.list) tab.list->Hide();
+                menu.SetInfo(menu.GetActiveItem());
+                if (auto* next = selectedTab(menu).list) next->Show();
+            }
+        } else if (tab.list->m_list.GetNumInList() > 0) {
+            auto& list = *tab.list;
             list.Enter();
             list.SetIsActive(1);
             list.SetEnableHandleEvent(1);
@@ -81,6 +82,8 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, const std::string& k
         return;
     }
 
+    if (!tab.list) throw std::runtime_error("Journal list unavailable");
+    auto& list = *tab.list;
     auto* viewer = menu.contentViewer;
     if (focus == JournalFocus::Content) {
         if (!viewer) throw std::runtime_error("Journal viewer unavailable");
@@ -89,19 +92,17 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, const std::string& k
             viewer->Hide();
             list.Show();
             focus = JournalFocus::List;
-        } else if (wheel || key == "UP" || key == "DOWN") {
-            viewer->HandleEvent(wheel ? wheel : keyCode(key));
+        } else if (!forward) {
+            viewer->HandleEvent(key);
             drawPage(*viewer);
         }
     } else if (back) {
         leaveList(list);
         focus = JournalFocus::Tabs;
-    } else if (wheel || key == "UP" || key == "DOWN") {
-        if (wheel) list.HandleEvent(wheel);
-        else if (key == "UP") list.JumpToPrevEntry();
-        else list.JumpToNextEntry();
+    } else if (!forward) {
+        list.HandleEvent(key);
         list.UpdateContent();
-    } else if (forward) {
+    } else {
         const int index = list.m_cur_element;
         if (!viewer || index < 0 || index >= list.m_list.GetNumInList())
             throw std::runtime_error("Journal entry unavailable");

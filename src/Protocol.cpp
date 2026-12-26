@@ -31,11 +31,17 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
-    if (op == "camera") {
+    const bool titleCamera = op == "menu" && arg == "camera";
+    if (op == "camera" || titleCamera) {
         if (arg == "reset" && count.empty()) return {Action::ResetCamera};
+        if (titleCamera && count == "reset") {
+            if (input >> extra) throw std::invalid_argument("Too many arguments");
+            return {Action::Menu, "resetCamera", 1};
+        }
         std::istringstream values(line);
         values >> op;
-        Command command{Action::Camera};
+        if (titleCamera) values >> arg;
+        Command command = titleCamera ? Command{Action::Menu, "camera", 1} : Command{Action::Camera};
         auto& p = command.pose;
         for (auto& value : p) {
             std::string part;
@@ -79,9 +85,43 @@ Command parse(const std::string& line) {
         input >> option;
         if (arg.empty() || arg.size() > 96 || arg[0] < '0' || arg[0] > '9' ||
             arg.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-") != std::string::npos ||
-            (count != "40" && count != "60") || (!option.empty() && option != "audio") || input >> extra)
-            throw std::invalid_argument("Expected startvideo NAME 40|60 [audio]");
-        return {Action::StartVideo, arg, number(count, 40, 60), 0, 0, option == "audio"};
+            (count != "40" && count != "60") ||
+            (!option.empty() && option != "audio" && option != "audio-only") || input >> extra)
+            throw std::invalid_argument("Expected startvideo NAME 40|60 [audio|audio-only]");
+        Command command{Action::StartVideo, arg, number(count, 40, 60)};
+        command.audio = !option.empty();
+        command.video = option != "audio-only";
+        return command;
+    }
+    if (op == "globalat" || op == "setglobalat") {
+        validate(arg);
+        Command command{op == "globalat" ? Action::Global : Action::SetGlobal, arg};
+        // zCPar_Symbol stores the element count in 12 bits.
+        command.element = number(count, 0, 4094);
+        if (op == "setglobalat") {
+            std::string value;
+            input >> value;
+            command.number = number(value, INT32_MIN, INT32_MAX);
+        }
+        if (input >> extra) throw std::invalid_argument("Too many arguments");
+        return command;
+    }
+    if (op == "hithero") {
+        if (arg != "-") validate(arg);
+        Command command{Action::HitHero, arg == "-" ? "" : arg, number(count, 1, 1000000)};
+        std::string type;
+        if (!(input >> type) || input >> extra)
+            throw std::invalid_argument("Expected hithero ATTACKER DAMAGE TYPE");
+        static constexpr struct { const char* name; DamageType value; } types[] = {
+            {"BARRIER", DamageType::Barrier}, {"BLUNT", DamageType::Blunt}, {"EDGE", DamageType::Edge},
+            {"FIRE", DamageType::Fire}, {"FLY", DamageType::Fly}, {"MAGIC", DamageType::Magic},
+            {"POINT", DamageType::Point}, {"FALL", DamageType::Fall}
+        };
+        for (const auto& entry : types) if (type == entry.name) {
+            command.damageType = entry.value;
+            return command;
+        }
+        throw std::invalid_argument("Unknown damage type: " + type);
     }
     if (op == "place" || op == "move") {
         std::string third;
@@ -91,16 +131,29 @@ Command parse(const std::string& line) {
         if (op == "place") return {Action::Place, {}, coord(count), coord(arg), coord(third)};
         return {Action::Walk, {}, number(third, 30, 1000), coord(arg), coord(count)};
     }
+    if (op == "mousemove" || (op == "menu" && arg == "mousemove")) {
+        const bool menu = op == "menu";
+        if (menu) {
+            arg = count;
+            if (!(input >> count)) throw std::invalid_argument("Expected menu mousemove DX DY");
+        }
+        if (input >> extra) throw std::invalid_argument("Too many arguments");
+        return {menu ? Action::Menu : Action::MouseMove, menu ? "mousemove" : "", menu ? 1 : 0,
+            number(arg, -32768, 32767), number(count, -32768, 32767)};
+    }
     if (input >> extra) throw std::invalid_argument("Too many arguments");
-    if (op == "mousemove")
-        return {Action::MouseMove, {}, 0, number(arg, -32768, 32767), number(count, -32768, 32767)};
     if (op == "menu") {
         if (arg == "advance") return {Action::Menu, arg, number(count, 1, 300)};
+        if (count.empty() && arg.compare(0, 3, "SC_") == 0) {
+            const int code = number(arg.substr(3), 1, 0xed);
+            return {Action::Menu, "SC_" + std::to_string(code), 2};
+        }
         if (count.empty() && (arg == "open" || arg == "pause" || arg == "escape" || arg == "journal" ||
             arg == "UP" || arg == "DOWN" || arg == "LEFT" || arg == "RIGHT" ||
+            arg == "MOUSE_LEFT" || arg == "MOUSE_MIDDLE" || arg == "MOUSE_RIGHT" ||
             arg == "WHEELUP" || arg == "WHEELDOWN" || arg == "ENTER" || arg == "ESC"))
             return {Action::Menu, arg, 2};
-        throw std::invalid_argument("Expected menu open|pause|escape|journal|UP|DOWN|LEFT|RIGHT|WHEELUP|WHEELDOWN|ENTER|ESC|advance FRAMES");
+        throw std::invalid_argument("Expected menu open|pause|escape|journal|UP|DOWN|LEFT|RIGHT|WHEELUP|WHEELDOWN|ENTER|ESC|SC_CODE|MOUSE_LEFT|MOUSE_MIDDLE|MOUSE_RIGHT|advance FRAMES");
     }
     if (op == "waituntil")
         return {Action::WaitUntil, {}, number(arg, 0, 23) * 60 + number(count, 0, 59)};
@@ -142,19 +195,19 @@ Command parse(const std::string& line) {
         return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
     }
     if (!count.empty()) throw std::invalid_argument("Unexpected argument");
-    if (op == "type") {
+    if (op == "type" || op == "text") {
         if (arg.empty() || arg.size() % 2)
-            throw std::invalid_argument("Expected hex encoded console text");
+            throw std::invalid_argument("Expected hex encoded text");
         std::string value;
         for (size_t i = 0; i < arg.size(); i += 2) {
             unsigned byte = 0;
             const auto part = arg.data() + i;
             const auto parsed = std::from_chars(part, part + 2, byte, 16);
             if (parsed.ec != std::errc{} || parsed.ptr != part + 2 || byte < 32 || byte == 127)
-                throw std::invalid_argument("Invalid console text");
+                throw std::invalid_argument("Invalid input text");
             value += static_cast<char>(byte);
         }
-        return {Action::Type, value};
+        return {op == "type" ? Action::Type : Action::Text, value};
     }
     if (op == "hud" && (arg == "show" || arg == "hide")) return {Action::Hud, arg};
     if (op == "mousewheel") {

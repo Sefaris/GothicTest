@@ -14,7 +14,8 @@ public:
     std::optional<CameraPose> pose;
     bool hideHud = false;
     bool drawn = false;
-    void render();
+    void render(GT_API::zCMenu* title = nullptr);
+    bool titleScene = false;
 };
 
 class CameraOverride {

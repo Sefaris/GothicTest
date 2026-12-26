@@ -1,5 +1,6 @@
 #include "Input.hpp"
 #include "HeldInput.hpp"
+#include "GameEncoding.hpp"
 #include <charconv>
 #include <stdexcept>
 #include <utility>
@@ -10,6 +11,7 @@ using namespace GT_API;
 
 namespace {
 HeldInput held;
+thread_local int pendingChar = -1;
 bool moving = false;
 int deltaX = 0, deltaY = 0, deltaWheel = 0;
 
@@ -19,11 +21,75 @@ void release(int code) {
 }
 }
 
-// A wheel notch is a single menu event. It has no held or release state.
-int menuWheelCode(const std::string& name) {
+unsigned gameCodePage() {
+    char language[3]{};
+    if (GetEnvironmentVariableA("GOTHIC_TEST_LANGUAGE", language, sizeof language) != 2) return CP_ACP;
+    return codePage(language);
+}
+
+std::wstring decodeText(const std::string& utf8) {
+    std::wstring chars(utf8.size(), 0);
+    const auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+        int(utf8.size()), chars.data(), int(chars.size()));
+    if (!length) throw std::invalid_argument("Invalid UTF-8 input text");
+    chars.resize(length);
+    for (const auto ch : chars)
+        if (ch < 32 || (ch >= 127 && ch <= 159))
+            throw std::invalid_argument("Expected printable input text");
+    return chars;
+}
+
+TextInput::TextInput(unsigned point) {
+    if (!hWndApp) throw std::runtime_error("Game window unavailable");
+    // Send only to this game's window, even on a hidden desktop. Never put
+    // text into the system clipboard or generate bound gameplay actions.
+    const bool nativeUnicode = SendMessageW(hWndApp, WM_UNICHAR, UNICODE_NOCHAR, 0) == TRUE;
+    wchar_t units[2]{};
+    if (point <= 0xffff) units[0] = static_cast<wchar_t>(point);
+    else {
+        units[0] = static_cast<wchar_t>(0xd800 + ((point - 0x10000) >> 10));
+        units[1] = static_cast<wchar_t>(0xdc00 + (point & 1023));
+    }
+    const auto encoding = gameCodePage();
+    const auto page = encoding == CP_ACP ? GetACP() : encoding;
+    BOOL lossy = FALSE;
+    char byte{};
+    const bool single = !units[1] && WideCharToMultiByte(page,
+        page == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS, units, 1, &byte, 1, nullptr,
+        page == CP_UTF8 ? nullptr : &lossy) == 1 && !lossy;
+    if (!single && !nativeUnicode && !IsWindowUnicode(hWndApp))
+        throw std::invalid_argument("Character unavailable in the game code page and ANSI window");
+    pendingChar = single ? static_cast<unsigned char>(byte) : 0;
+    if (nativeUnicode) SendMessageW(hWndApp, WM_UNICHAR, point, 1);
+    else if (!IsWindowUnicode(hWndApp)) SendMessageA(hWndApp, WM_CHAR, static_cast<unsigned char>(byte), 1);
+    else {
+        SendMessageW(hWndApp, WM_CHAR, units[0], 1);
+        if (units[1]) SendMessageW(hWndApp, WM_CHAR, units[1], 1);
+    }
+}
+
+TextInput::~TextInput() { pendingChar = -1; }
+int TextInput::take() {
+    return pendingChar < 0 ? -1 : std::exchange(pendingChar, 0);
+}
+
+int menuKeyCode(const std::string& name) {
+    if (name == "advance") return 0;
+    if (name == "ESC") return KEY_ESCAPE;
     if (name == "WHEELUP") return MOUSE_WHEELUP;
     if (name == "WHEELDOWN") return MOUSE_WHEELDOWN;
-    return 0;
+    return keyCode(name);
+}
+
+int forwardKey() {
+    if (!zinput) throw std::runtime_error("Input unavailable");
+    zCArray<unsigned short> bindings;
+    zinput->GetBinding(GAME_UP, bindings);
+    for (int i = 0; i < bindings.GetNumInList(); ++i) {
+        const auto key = bindings[i];
+        if (key && zinput->GetFirstBindedLogicalKey(key) == GAME_UP) return key;
+    }
+    throw std::runtime_error("No usable binding for forward movement (GAME_UP)");
 }
 
 int keyCode(const std::string& name) {

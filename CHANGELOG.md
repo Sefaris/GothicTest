@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.12](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.12) — 2026-12-26
+
+Use [runner 0.1.15](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.15) or later for these protocol 1 additions.
+
+- Pass physical keys, mouse buttons and relative movement to active menu controls. Process native click activations and journal navigation events. Scripted walks follow the player's forward binding.
+- Allow game audio on a hidden desktop and record AAC-only M4A without copying video frames or starting the H.264 encoder.
+- Report selectable journal actions without native topic lists as `custom`. Send Enter to the mod and resume gameplay when its journal action exits.
+- Read and update individual global integer array elements with bounds and write protection checks.
+- Route incoming hits through the hero's native damage handler and allow ranged weapons through the existing equipment checks.
+- Send editor text to the game window and expose code-page characters through `GetChar()`.
+- Temporarily override the 3D title camera without changing the gameplay view.
+
 ## [0.1.11](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.11) — 2026-12-26
 
 Use [runner 0.1.14](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.14) or later for the new commands and readings.

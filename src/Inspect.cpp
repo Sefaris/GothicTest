@@ -1,5 +1,5 @@
 #include "Inspect.hpp"
-#include "GameEncoding.hpp"
+#include "Input.hpp"
 #include "DxCapture.hpp"
 #include "Dialogue.hpp"
 #include "Trade.hpp"
@@ -12,13 +12,6 @@
 namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 namespace {
-
-// The game may use a different code page from the Windows installation.
-unsigned gameCodePage() {
-    char language[3]{};
-    if (GetEnvironmentVariableA("GOTHIC_TEST_LANGUAGE", language, sizeof language) != 2) return CP_ACP;
-    return codePage(language);
-}
 
 using FontMap = std::array<std::wstring, 256>;
 
@@ -327,14 +320,11 @@ void typeConsole(const std::string& utf8) {
     if (!console || !console->IsVisible()) throw std::runtime_error("Open the console first");
     const auto encoding = gameCodePage();
     const auto page = encoding == CP_ACP ? GetACP() : encoding;
-    std::wstring chars(utf8.size(), 0);
-    const auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
-        int(utf8.size()), chars.data(), int(chars.size()));
-    if (!length) throw std::invalid_argument("Invalid UTF-8 console text");
+    const auto chars = decodeText(utf8);
     BOOL lossy = FALSE;
     char bytes[256]{};
     const auto count = WideCharToMultiByte(page, page == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS,
-        chars.data(), length, bytes, 255, nullptr, page == CP_UTF8 ? nullptr : &lossy);
+        chars.data(), int(chars.size()), bytes, 255, nullptr, page == CP_UTF8 ? nullptr : &lossy);
     if (!count || lossy) throw std::invalid_argument("Console text unavailable in the game code page");
     if (console->instr.Length() + count > 255) throw std::invalid_argument("Console line too long");
     console->instr += bytes;
@@ -372,13 +362,13 @@ Reply inspectMenu(oCMenu_Log* journal, JournalFocus focus) {
     if (journal) {
         const auto tab = selectedTab(*journal);
         const auto pane = focus == JournalFocus::Tabs ? "tabs" : focus == JournalFocus::List ? "list" : "content";
-        const int count = tab.list->m_list.GetNumInList();
-        const int index = tab.list->m_cur_element;
+        const int count = tab.list ? tab.list->m_list.GetNumInList() : 0;
         std::ostringstream data;
         data << ",\"journal\":{\"tab\":\"" << tab.name << "\",\"focus\":\"" << pane
              << "\",\"count\":" << count;
         if (count == 0) data << ",\"index\":null,\"title\":null,\"content\":null";
         else {
+            const int index = tab.list->m_cur_element;
             if (index < 0 || index >= count) throw std::runtime_error("Invalid journal selection");
             auto& row = tab.list->m_list[index];
             data << ",\"index\":" << index << ",\"title\":" << text(row.title, true)
@@ -432,15 +422,20 @@ Reply inspect(const Command& command, int frame, const AlphaStats& alpha) {
         auto symbol = id >= 0 ? parser->GetSymbol(id) : nullptr;
         if (!symbol) throw std::invalid_argument("Unknown Daedalus symbol: " + command.name);
         if (command.action == Action::Global || command.action == Action::SetGlobal) {
-            if (symbol->type != zPAR_TYPE_INT || symbol->ele != 1 || symbol->HasFlag(zPAR_FLAG_CLASSVAR))
-                throw std::invalid_argument("Expected a scalar global integer");
+            const bool indexed = command.element >= 0;
+            if (symbol->type != zPAR_TYPE_INT || symbol->HasFlag(zPAR_FLAG_CLASSVAR) ||
+                (indexed ? symbol->ele <= 1 || symbol->parent : symbol->ele != 1))
+                throw std::invalid_argument(indexed ? "Expected a global integer array" : "Expected a scalar global integer");
+            const int index = indexed ? command.element : 0;
+            if (index >= static_cast<int>(symbol->ele))
+                throw std::invalid_argument("Array index out of range: " + command.name);
             if (command.action == Action::SetGlobal) {
                 if (symbol->parent || symbol->HasFlag(zPAR_FLAG_CONST) || symbol->HasFlag(zPAR_FLAG_EXTERNAL))
                     throw std::invalid_argument("Expected a writable global integer: " + command.name);
-                symbol->SetValue(command.number, 0);
+                symbol->SetValue(command.number, index);
             }
             int value;
-            symbol->GetValue(value, 0);
+            symbol->GetValue(value, index);
             out << value;
         } else {
             if (symbol->type != zPAR_TYPE_INSTANCE) throw std::invalid_argument("Expected an instance");

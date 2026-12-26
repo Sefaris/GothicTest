@@ -33,6 +33,7 @@ void Session::leaveMenu(bool resumeParent) {
 }
 
 void Session::closeMenus() {
+    titleView_ = {};
     // A disconnected client or a switch to manual play can skip the usual ESCs.
     if (journal_ && journalFocus_ != JournalFocus::Tabs)
         leaveJournal(*journal_->m_pLogMenu, journalFocus_);
@@ -51,7 +52,23 @@ void Session::closeMenus() {
 
 Reply Session::menu(const Command& command) {
     bool waitForAction = false;
+    std::optional<KeyHold> key;
+    std::optional<MouseMove> motion;
+    auto menuInput = [&]() {
+        if (command.name == "mousemove") {
+            motion.emplace(command.x, command.z);
+            return 0;
+        }
+        const int event = menuKeyCode(command.name);
+        // A wheel notch is one event, without a held state or a second dispatch.
+        if (event == MOUSE_WHEELUP || event == MOUSE_WHEELDOWN)
+            motion.emplace(0, 0, event == MOUSE_WHEELUP ? 1 : -1);
+        else if (event)
+            key.emplace(event);
+        return event;
+    };
     auto startGame = [&](zCMenu& menu, zCMenuItem* item) -> Reply {
+        key.reset();
         // Run the same selection callback as the native menu loop before teardown.
         menu.HandleSelAction(SEL_ACTION_CLOSE, zSTRING("NEW_GAME"), item);
         loading_.reset();
@@ -114,25 +131,36 @@ Reply Session::menu(const Command& command) {
         if (manager_.initScreen) manager_.InitScreen_Close();
         zCMenu::inGameMenu = 0;
         enter(zSTRING("MENU_MAIN"));
+    } else if (command.name == "camera" || command.name == "resetCamera") {
+        if (loaded_ || menus_.empty()) throw std::runtime_error("Open the title menu first");
+        if (command.name == "camera") titleView_.pose = command.pose;
+        else titleView_.pose.reset();
     } else if (journal_) {
-        if (command.name == "ESC" && journalFocus_ == JournalFocus::Tabs) {
+        const int event = menuInput();
+        if (event == KEY_ESCAPE && journalFocus_ == JournalFocus::Tabs) {
             closeMenus();
             return {R"({"name":"","item":null,"label":null})"};
         }
-        navigateJournal(*journal_->m_pLogMenu, journalFocus_, command.name);
+        auto& log = *journal_->m_pLogMenu;
+        navigateJournal(log, journalFocus_, event);
+        if (journalFocus_ == JournalFocus::Tabs) {
+            if (log.forcedSelAction && (log.forceSelAction == SEL_ACTION_BACK ||
+                                       log.forceSelAction == SEL_ACTION_CLOSE)) {
+                log.forcedSelAction = 0;
+                log.HandleSelAction(log.forceSelAction, log.forceSelAction_S, log.forceSelActionItem);
+            }
+            if (log.m_exitState == zCMenu::BACK || log.m_exitState == zCMenu::FINISHED) {
+                closeMenus();
+                return {R"({"name":"","item":null,"label":null,"resumed":true})"};
+            }
+        }
     } else {
         if (menus_.empty()) throw std::runtime_error("Open the main menu first");
         auto* current = menus_.back().screen;
-        if (const int wheel = menuWheelCode(command.name)) current->HandleEvent(wheel);
-        // Savegame menus update their preview in the virtual event handler.
-        if (command.name == "UP" || command.name == "DOWN")
-            current->HandleEvent(keyCode(command.name));
-        if (command.name == "LEFT" || command.name == "RIGHT") {
-            if (!selectedOption(*current))
-                throw std::runtime_error("Select a choice or slider first");
-            current->HandleEvent(keyCode(command.name));
-        }
-        if (command.name == "ESC") {
+        const int event = menuInput();
+        const bool confirm = event == KEY_RETURN || event == KEY_NUMPADENTER;
+        bool execute = confirm;
+        if (event == KEY_ESCAPE) {
             if (menus_.size() > 1) {
                 leaveMenu();
             } else if (pausedMenu_) {
@@ -159,8 +187,37 @@ Reply Session::menu(const Command& command) {
                     throw std::runtime_error("ESC would close the title menu");
                 }
             }
+        } else if (event && !confirm) {
+            // Save previews, mod shortcuts and option changes all use the same event path.
+            const auto previousExit = current->m_exitState;
+#ifdef GOTHICTEST_G1
+            constexpr auto executeEvent = EVENT_EXECUTE;
+#else
+            constexpr auto executeEvent = MENU_EVENT_EXECUTE;
+#endif
+            current->eventOccured[executeEvent] = 0;
+            current->HandleEvent(event);
+            if (current->m_exitState == zCMenu::BACK || current->m_exitState == zCMenu::FINISHED) {
+                if (menus_.size() > 1) leaveMenu();
+                else if (pausedMenu_) {
+                    closeMenus();
+                    return {R"({"name":"","item":null,"label":null,"resumed":true})"};
+                } else {
+                    current->m_exitState = previousExit;
+                    throw std::runtime_error("Shortcut would close the title menu");
+                }
+            } else if (current->forcedSelAction && current->forceSelAction == SEL_ACTION_STARTMENU) {
+                const auto target = current->forceSelAction_S;
+                current->forcedSelAction = 0;
+                current->forceSelActionItem = nullptr;
+                enter(target);
+            } else if (current->eventOccured[executeEvent]) {
+                // Consume a native activation once, without starting a blocking Run() loop.
+                current->eventOccured[executeEvent] = 0;
+                execute = true;
+            }
         }
-        if (command.name == "ENTER") {
+        if (execute) {
             auto* item = current->GetActiveItem();
             if (!item) throw std::runtime_error("No active menu item");
             const auto action = item->GetSelActionType(0);
@@ -169,16 +226,13 @@ Reply Session::menu(const Command& command) {
             else if (!loaded_ && !pausedMenu_ && (action == SEL_ACTION_UNDEF ||
                      (action == SEL_ACTION_CLOSE && item->GetSelActionString(0) == "NEW_GAME"))) {
                 // A custom selector can consume Return and queue NEW_GAME during its transition.
-                current->HandleEvent(KEY_RETURN);
+                if (confirm) current->HandleEvent(event);
                 if (action == SEL_ACTION_CLOSE && !current->forcedSelAction)
                     return startGame(*current, current->GetActiveItem());
                 waitForAction = true;
             } else throw std::runtime_error("Only submenu navigation and title NEW_GAME are supported");
         }
     }
-    // Let background scenes see held arrows during the render, as in normal play.
-    std::optional<KeyHold> key;
-    if (!journal_ && (command.name == "UP" || command.name == "DOWN")) key.emplace(keyCode(command.name));
     // Menu commands count actual renders. Leave the gameplay clock untouched,
     // including any fractional render carried over at 60 fps.
     const int frames = command.number;
@@ -189,8 +243,14 @@ Reply Session::menu(const Command& command) {
     for (int i = 0; i < frames || (waitForAction && std::chrono::steady_clock::now() < transitionEnd); ++i) {
         if (visible_ && !pumpMessages()) throw std::runtime_error("Session lost");
         renderFrame(capture_ && i >= frames - 1, recording, [this] {
-            menus_.back().screen->Render();
+            if (titleView_.pose) titleView_.render(menus_.back().screen);
+            else menus_.back().screen->Render();
+            KeyHold::endFrame();
         });
+        if (command.name == "camera" && !titleView_.drawn) {
+            titleView_.pose.reset();
+            throw std::runtime_error("Title menu did not render a 3D camera");
+        }
         auto* current = menus_.back().screen;
         if (!loaded_ && !pausedMenu_ && current->forcedSelAction &&
             current->forceSelAction == SEL_ACTION_CLOSE && current->forceSelAction_S == "NEW_GAME") {
@@ -199,7 +259,6 @@ Reply Session::menu(const Command& command) {
             current->forceSelAction = SEL_ACTION_UNDEF;
             current->forceSelAction_S = "";
             current->forceSelActionItem = nullptr;
-            key.reset();
             return startGame(*current, item);
         }
         // Native menu animations follow wall time. Audio already paces its own frames.

@@ -1,6 +1,5 @@
 #pragma once
 #include "Engine.hpp"
-#include <string>
 
 namespace GT_API { class oCMenu_Log; class zCMenuItemList; }
 
@@ -15,5 +14,5 @@ struct JournalTab {
 JournalTab selectedTab(GT_API::oCMenu_Log& menu);
 void populateJournal(GT_API::oCMenu_Log& menu);
 void leaveJournal(GT_API::oCMenu_Log& menu, JournalFocus focus);
-void navigateJournal(GT_API::oCMenu_Log& menu, JournalFocus& focus, const std::string& key);
+void navigateJournal(GT_API::oCMenu_Log& menu, JournalFocus& focus, int key);
 }

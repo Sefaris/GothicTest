@@ -36,10 +36,12 @@ private:
     bool loaded_ = false;
     bool capture_ = true;
     bool visible_ = false;
+    bool soundEnabled_ = false;
     int timeMultiplier_ = defaultTimeMultiplier;
     int frame_ = 0;
     AlphaStats alpha_;
     WorldView view_;
+    WorldView titleView_;
     bool dx11_ = false;
     std::map<int, std::unique_ptr<KeyHold>> held_;
     std::unique_ptr<VideoRecorder> video_;

@@ -25,11 +25,13 @@ void LoadingCapture::record(int percent) noexcept {
     try {
         percent = std::clamp(percent, 0, 100);
         ++draws_;
-        if (!video_ && std::none_of(samples_.begin(), samples_.end(),
-                [percent](const auto& sample) { return sample.accepts(percent); })) return;
+        const bool screenshot = std::any_of(samples_.begin(), samples_.end(),
+                [percent](const auto& sample) { return sample.accepts(percent); });
+        if (!video_ && !screenshot) return;
         if (video_) video_->beginFrame();
-        auto frame = std::make_shared<Frame>(capture());
-        if (video_) video_->write(*frame);
+        std::shared_ptr<Frame> frame;
+        if (screenshot || (video_ && video_->hasVideo())) frame = std::make_shared<Frame>(capture());
+        if (video_) video_->write(frame.get());
         for (auto& sample : samples_) {
             if (!sample.accepts(percent)) continue;
             sample.percent = percent;

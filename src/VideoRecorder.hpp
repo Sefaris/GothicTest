@@ -18,13 +18,15 @@ struct VideoClock {
 
 class VideoRecorder {
 public:
-    VideoRecorder(const std::string& stem, int fps, bool audio);
+    VideoRecorder(const std::string& stem, int fps, bool audio, bool video);
     ~VideoRecorder();
     VideoRecorder(const VideoRecorder&) = delete;
     VideoRecorder& operator=(const VideoRecorder&) = delete;
     bool hasAudio() const noexcept;
+    bool hasVideo() const noexcept;
     void beginFrame();
-    void write(const Frame& frame);
+    // Audio-only ticks advance the same clock without reading the framebuffer.
+    void write(const Frame* frame);
     std::string finish();
     VideoClock clock;
 private:
