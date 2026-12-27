@@ -56,6 +56,16 @@ CMake compiles each engine-facing translation unit twice. The Classic and Night 
 
 Use separate Union installations and the same DLL in both. Record the DLL hash, profile, engine build and report path. Start with a new game or a known test save. Verify the opening interaction, a screenshot after loading and a clean exit. For trading, check an accepted and a refused gold purchase in Gothic II. In Gothic I verify an underpaid offer, a reset and an accepted barter proposal. Use a visible run to verify input and manual handoff when those paths change.
 
+### Live command cards and health bars
+
+On a fresh Gothic II Live session with `--show-commands`, standard HUD, 1920×1080 and a dark background at the upper left, face a healthy NPC who stays in focus during a small turn. Both bars should be at least three quarters full. Capture six gameplay PNGs in order. Take the first before sending any action, the second about 0.5 s after `turn right 120` and the third after another 3.6 s. Capture a stack of four cards from four consecutive `wait 100` steps and the same view 3.6 s later. Open and close the character sheet with B, then take the final shot when the cards have expired.
+
+```powershell
+./scripts/check-command-cards.ps1 before.png active.png expired.png stack.png cleared.png resumed.png
+```
+
+The check samples the actual health bar fills and card numbers. Neither a positive HP value nor an enabled HUD flag proves the views are still attached.
+
 ## GitHub Actions
 
 [CI](../.github/workflows/ci.yml) runs portable tests with Clang address and undefined behavior sanitizers on Linux. A Windows job builds both adapters with the pinned SDK, runs CTest and checks the DLL. GitHub-hosted jobs do not launch Gothic.

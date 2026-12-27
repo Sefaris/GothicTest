@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.17](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.17) — 2026-12-27
+
+This fix works with [runner 0.1.19](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.19). Close the game, replace `System/Autorun/GothicTest.dll` and start a fresh Live session.
+
+- Fixed Live command cards detaching the hero and focused NPC health bars on the first action with `--show-commands`. The overlay now uses normal view insertion and leaves native HUD visibility under the game's control.
+
 ## [0.1.16](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.16) — 2026-12-27
 
 Use [runner 0.1.19](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.19) or later for command cards, combat events and passage scans.

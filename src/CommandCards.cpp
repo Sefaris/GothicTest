@@ -63,7 +63,9 @@ std::vector<std::unique_ptr<zCView>> CommandCards::views() {
         const int x = inset - int(h * (1.f - k));
         const int w = (std::max)(h * 10, badge + 2 * pad + width(label));
         auto panel = std::make_unique<CardView>(badge, k);
-        screen->InsertItem(panel.get(), TRUE);
+        // InsertItem(..., TRUE) appends via childs.last. The engine can keep
+        // both health bars after that node, so a forced append cuts them off.
+        screen->InsertItem(panel.get());
         panel->SetPos(screen->anx(x), screen->any(y));
         panel->SetSize(screen->anx(w), screen->any(h + 2 * pad));
         panel->SetFont(font);
