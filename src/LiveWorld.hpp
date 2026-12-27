@@ -1,6 +1,7 @@
 #pragma once
 #include "Engine.hpp"
 #include "LiveInteraction.hpp"
+#include "LiveHits.hpp"
 #include "LiveStory.hpp"
 #include "Protocol.hpp"
 #include <unordered_map>
@@ -21,11 +22,15 @@ private:
     unsigned lastId_ = 0;
     GT_API::zCWorld* world_ = nullptr;
     std::string worldName_;
+    friend struct LiveHits::Scope;
+    LiveHits hits_;
     LiveInteraction interaction_;
     LiveJournal journal_;
     std::string id(GT_API::zCVob* vob);
     GT_API::zCVob* resolve(const std::string& name);
     Reply observe(const Command&, int tick);
     Reply entity(const Command&);
+    Reply passage(const Command&);
+    Reply barrier(const std::string& id);
 };
 }

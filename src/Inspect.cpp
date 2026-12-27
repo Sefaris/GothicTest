@@ -133,7 +133,9 @@ void direction(std::ostream& out, zCVob* vob) {
     out << "{\"x\":" << at.n[0] << ",\"y\":" << at.n[1] << ",\"z\":" << at.n[2] << '}';
 }
 
-void animations(std::ostream& out, oCNpc* npc) {
+} // namespace
+
+void writeAnimations(std::ostream& out, oCNpc* npc) {
     // Inspect only the current visual. Do not initialize a distant NPC's model.
     auto* visual = npc->GetVisual();
     auto* model = visual ? visual->CastTo<zCModel>() : nullptr;
@@ -154,6 +156,7 @@ void animations(std::ostream& out, oCNpc* npc) {
     out << ']';
 }
 
+namespace {
 oCItem* asItem(oCVob* vob) {
     return vob ? vob->CastTo<oCItem>() : nullptr;
 }
@@ -215,7 +218,7 @@ void stats(std::ostream& out, oCNpc* npc) {
 #endif
     out << ']';
     out << ",\"animations\":";
-    animations(out, npc);
+    writeAnimations(out, npc);
     out << ",\"slots\":";
     itemSlots(out, npc);
     if (npc == player) {
@@ -262,7 +265,7 @@ void hud(std::ostream& out, zCView* view, int& count, int depth = 0) {
         hud(out, child, count, depth + 1);
 }
 
-void state(std::ostream& out, int frame, const AlphaStats& alpha) {
+void state(std::ostream& out, int frame, const AlphaStats& alpha, bool characterScreenOpen) {
     int day, hour, minute;
     ogame->GetTime(day, hour, minute);
     auto focus = player->GetFocusNpc();
@@ -281,6 +284,8 @@ void state(std::ostream& out, int frame, const AlphaStats& alpha) {
             out << (i ? "," : "") << text(lines[i]->Text, true);
     }
     out << ']'
+        << ",\"menuOpen\":" << (zCMenu::activeList.GetNumInList() > 0)
+        << ",\"characterScreenOpen\":" << characterScreenOpen
         << ",\"inventoryOpen\":" << bool(player->inventory2.IsOpen())
         << ",\"game_testmode\":" << ogame->game_testmode
         << ",\"consoleOpen\":" << (zCConsole::cur_console && zCConsole::cur_console->IsVisible())
@@ -414,7 +419,7 @@ const char* journalStatus(int status) {
     return status >= 0 && status < 5 ? statuses[status] : "unknown";
 }
 
-Reply inspect(const Command& command, int frame, const AlphaStats& alpha) {
+Reply inspect(const Command& command, int frame, const AlphaStats& alpha, bool characterScreenOpen) {
     std::ostringstream out;
     out << std::boolalpha;
     out.precision(9);
@@ -423,7 +428,7 @@ Reply inspect(const Command& command, int frame, const AlphaStats& alpha) {
     } else if (command.action == Action::Journal) {
         journal(out, command.name);
     } else if (command.action == Action::State) {
-        state(out, frame, alpha);
+        state(out, frame, alpha, characterScreenOpen);
     } else {
         const int id = parser->GetIndex(zSTRING(command.name.c_str()));
         auto symbol = id >= 0 ? parser->GetSymbol(id) : nullptr;

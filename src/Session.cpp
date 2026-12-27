@@ -99,7 +99,7 @@ bool Session::serve() {
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
+        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
         Reply reply;
@@ -169,7 +169,9 @@ void Session::advance(int count) {
             throw std::runtime_error("Session lost");
         if (!status_ && loaded_ && ogame->IsOnPause()) ogame->Unpause();
         if (!status_ && skippingSpeech()) alignDialogueTurn();
+        LiveHits::Scope hits(externalClock_ && loaded_ && !status_ ? &liveWorld_ : nullptr, frame_ + i + 1);
         renderFrame(capture_ && i == renders - 1, recording, [this] {
+            auto cards = cards_.views();
             if (status_) status_->Render();
             else {
                 view_.render();
@@ -317,6 +319,10 @@ Reply Session::run(const Command& command) {
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::CommandCard:
+        if (!externalClock_) throw std::runtime_error("Live session required");
+        cards_.push(command.name);
+        return {"true"};
     case Action::Live:
         if (!externalClock_) throw std::runtime_error("Live session required");
         if (command.name == "checkpoint" && command.keys.size() == 1) {
@@ -468,9 +474,9 @@ Reply Session::run(const Command& command) {
     case Action::Advance: advance(command.number); break;
     case Action::NewGame:
     case Action::Load: break;
-    default: return inspect(command, frame_, alpha_);
+    default: return inspect(command, frame_, alpha_, status_ != nullptr);
     }
-    return inspect({Action::State}, frame_, alpha_);
+    return inspect({Action::State}, frame_, alpha_, status_ != nullptr);
 }
 
 } // namespace gothicTest::GT_VARIANT

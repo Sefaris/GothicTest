@@ -56,6 +56,21 @@ GothicTest 0.1.15 and runner 0.1.18 introduce Live maneuvers. A greeting with `m
 - `sense dialog` includes the current `snapshot` number when options are present. Choice IDs expire when the mode, partner, labels or subchoice scripts change. Only `sense choose choice:N:I` presses Enter. It never directly calls a script.
 - `sense inventory` unpacks the hero's stored inventory before listing stacks. `sense checkpoint N` is an explicit write. It saves through the normal game manager only to a currently empty, nonzero slot, then returns game state. Normal load resets world IDs.
 
+### Live combat and command cards
+
+With `combatEvents: true`, `sense inspect` and `sense scan` expose NPC animation channels, current attack phase, target and range. Phase comes from a matching combat animation's combo frames or a labelled estimate. Scan replies include up to 48 recent combat events from the last 240 ticks. The bridge observes `oCNpc::OnDamage` and `oCAniCtrl_Human::StartParadeEffects` only during Live rendering. HP loss confirms a hit. Unattributed damage to the hero has a null source. A load invalidates old events. Combat Watch may add inferred events locally.
+
+With `commandCards: true`, Live accepts `commandcard LABEL` with 1–100 printable ASCII bytes. The message is display-only, never parsed as input. Four temporary views at most render inside the game. This command also works during the native character screen. `menuOpen` reports a native menu on the active list.
+
+### Live passage scans
+
+Protocol 1 advertises `passages: true` in the handshake. These queries are read-only and use the loaded world. Route points include a one-based `node` index into the current WayNet. Discard IDs after a load or world change.
+
+- `sense passage DX DZ LENGTH FAN ALLOW_PRIVATE` takes direction components in −1000…1000 (both zero for the hero's heading), length 1…1500 and two 0/1 flags. It returns the sampled `radius`, `height`, `step` and ordered `directions`. Angle 0 covers the requested length. With the fan enabled, ±30°, ±60° and ±90° cover 145 units each.
+- A direction reports `obstacle: null` for clear samples or a contact with `kind`, `point` (x,y,z), `distance` and `rise`. The bridge tests three lanes at three heights and samples the ground at intervals of at most 32 units. It checks step height, drops, sustained gradients above 45° and known private portal entries. A cliff with no supporting surface reports the first unsupported sample. The scan is an estimate. Engine collision remains active.
+- Solid contacts include `state`, `locked`, `occupied` and a world-local ID where available. A closed mover is classified as `closed-gate` without guessing its script or key. Door `canInteract` checks current focus and readiness and can be null for a scripted condition. No condition is evaluated to discover permission. `sense barrier ID` reads the current state of a previously reported mob or gate, or null if unavailable.
+- `sense replan START END A:B,C:D` performs A* with up to six excluded node pairs in both directions. It checks native waypoint and edge usability, skips jumps and chasms and returns the same shape as `sense route`. No path yields `available: false` and an empty point list. The runner validates actual clearance along the resulting route as the hero moves.
+
 ## Shutdown diagnostics
 
 The `true` reply to `quit` acknowledges the command before engine teardown. Wait separately for process exit. The protocol is unchanged. On Windows the runner may set `GOTHIC_TEST_FAULT` to an unused absolute path in the run folder. Only the terminal quit path arms the observer. It lets Windows continue normal exception dispatch.
@@ -179,7 +194,7 @@ The keyboard accepts `SC_<decimal>` physical scan codes in the DirectInput keybo
 
 From 0.1.10, `key`, `keydown` and `keyup` accept `B`, `C`, `V`, `N`, `F2`, `4` and `ESCAPE` in addition to the earlier keys. Send one command per letter. With default bindings, use B, M, A, R, V, I, N, B, then F2. Use ESCAPE to dismiss the console and B, 4, 2, B to disable test mode. Use `menu escape` to open the pause menu.
 
-While the native character screen is open, `advance` renders the screen and keeps the world paused. Keyboard commands, `state`, `npc`, `global`, `item`, screenshots and video remain available. The engine processes the code before the closing key returns its snapshot. A load, new game, handoff or quit first unwinds the native screen. Mods that replace this screen handle the same input through their own callbacks.
+While the native character screen is open, `advance` renders the screen and keeps the world paused. `characterScreenOpen` is true in the opening reply and while the status loop owns input. The first state after closing reports false. Keyboard commands, `releasekeys`, `state`, `npc`, `global`, `item`, screenshots and video remain available. The engine processes the code before the closing key returns its snapshot. A load, new game, handoff or quit first unwinds the native screen. Mods that replace this screen handle the same input through their own callbacks.
 
 With F2 closed, `text HEX` sends printable UTF-8 editor text, one scalar per tick. The bridge sends WM_UNICHAR when supported or WM_CHAR to the game's window. A plugin polling GetChar can consume one byte per tick in the configured game code page. A Unicode window can receive characters outside that page. An ANSI-only field requires representable characters. Split requests at Unicode scalar boundaries. This path does not press physical gameplay keys.
 

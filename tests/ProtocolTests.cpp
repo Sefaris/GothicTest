@@ -1,4 +1,5 @@
 #include "CommandBuffer.hpp"
+#include "PathSearch.hpp"
 #include "GameEncoding.hpp"
 #include "Playback.hpp"
 #include "Protocol.hpp"
@@ -15,6 +16,22 @@
 using namespace gothicTest;
 
 int main() {
+    {
+        bool closed = false;
+        const auto expand = [&](int id, auto emit) {
+            if (id == 1) { emit(2, 1.f); emit(3, 5.f); emit(4, 18.f); }
+            if (id == 2 && !closed) emit(4, 1.f);
+            if (id == 3) { emit(4, 2.f); emit(1, 5.f); }
+        };
+        const auto cost = [](int id) { return id == 4 ? 0.f : 1.f; };
+        if (findPath(5, 1, 4, expand, cost) != std::vector<int>{1,2,4}) return 101;
+        closed = true;
+        if (findPath(5, 1, 4, expand, cost) != std::vector<int>{1,3,4}) return 102;
+        if (!findPath(5, 1, 5, expand, cost).empty()) return 103;
+        if (findPath(5, 3, 3, expand, cost) != std::vector<int>{3}) return 104;
+        if (parse("sense passage 0 0 160 1 0").keys.size() != 5) return 105;
+    }
+    if (parse("commandcard move forward 500").name != "move forward 500") return 106;
     const auto scan = parse("sense scan all 1500 120 20 0");
     if (scan.action != Action::Live || scan.name != "scan" ||
         scan.keys != std::vector<std::string>{"all", "1500", "120", "20", "0"} ||

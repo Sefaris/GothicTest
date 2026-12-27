@@ -31,6 +31,13 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "commandcard" && line.rfind("commandcard ", 0) == 0 && !arg.empty()) {
+        auto label = line.substr(12);
+        if (label.size() > 100 || !std::all_of(label.begin(), label.end(), [](unsigned char ch) {
+            return ch >= 32 && ch <= 126;
+        })) throw std::invalid_argument("Invalid command label");
+        return {Action::CommandCard, label};
+    }
     if (op == "sense" && !arg.empty()) {
         Command result{Action::Live, arg};
         if (!count.empty()) result.keys.push_back(count);

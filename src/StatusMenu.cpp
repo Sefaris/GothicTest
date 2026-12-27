@@ -98,7 +98,7 @@ void Session::statusLoop(zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int fram
         }
     } leave{status_};
     renderKeys(pulse, frames);
-    Reply reply = inspect({Action::State}, frame_, alpha_);
+    Reply reply = inspect({Action::State}, frame_, alpha_, true);
     std::string line;
     while (menu.m_exitState == zCMenu::NONE) {
         channel_.send(reply);
@@ -113,7 +113,8 @@ void Session::statusLoop(zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int fram
                 // A world change must wait until the game has destroyed the screen.
                 deferred_ = std::move(command);
                 return;
-            case Action::Key: case Action::KeyDown: case Action::KeyUp: case Action::Advance:
+            case Action::Key: case Action::KeyDown: case Action::KeyUp: case Action::ReleaseKeys:
+            case Action::Advance: case Action::CommandCard:
             case Action::Shot: case Action::StartVideo: case Action::StopVideo:
             case Action::State: case Action::Npc: case Action::Global: case Action::Item:
                 reply = run(command);

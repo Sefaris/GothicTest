@@ -98,7 +98,12 @@ void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, con
             << ",\"hostile\":" << bool(npc->IsHostile(player))
             << ",\"weaponMode\":" << npc->GetWeaponMode() << ",\"fighting\":" << bool(npc->enemy);
         writeFighter(out, npc);
-        out << ",\"enemy\":" << (enemy.empty() ? "null" : quote(enemy));
+        out << ",\"enemy\":" << (enemy.empty() ? "null" : quote(enemy))
+            << ",\"target\":" << (npc->enemy == player ? quote("hero") : enemy.empty() ? "null" : quote(enemy))
+            << ",\"targetDistance\":";
+        if (npc->enemy == player) out << d;
+        else if (!enemy.empty()) out << distance(pos, npc->enemy->GetPositionWorld());
+        else out << "null";
         available = available && npc->IsHuman() && !npc->IsDead() && !npc->IsHostile(player);
     } else if (auto* item = v->CastTo<oCItem>()) {
         out << ",\"type\":\"item\",\"name\":" << text(item->GetName(0), true)
@@ -148,15 +153,16 @@ Reply probe(const Command& c) {
 
 void LiveWorld::reset() {
     known_.clear();
+    hits_ = {};
     world_ = nullptr;
     interaction_.clearHistory();
     journal_.reset();
 }
 
 std::string LiveWorld::id(zCVob* v) {
-    const auto kind = prefix(v);
+    const auto kind = v && v->CastTo<zCMover>() ? std::string("gate") : prefix(v);
     if (kind.empty()) return {};
-    const int instance = kind == "mob" ? -1 : static_cast<oCVob*>(v)->GetInstance();
+    const int instance = (kind == "mob" || kind == "gate") ? -1 : static_cast<oCVob*>(v)->GetInstance();
     auto& seen = known_[v];
     if (!seen.serial || seen.node != v->globalVobTreeNode || seen.instance != instance)
         seen = {v->globalVobTreeNode, instance, ++lastId_};
@@ -199,6 +205,7 @@ Reply LiveWorld::observe(const Command& c, int tick) {
         << ",\"heading\":" << std::fmod(360.f + degrees * std::atan2(f.n[0], f.n[2]), 360.f)
         << ",\"weaponMode\":" << player->GetWeaponMode() << ",\"pos\":";
     position(out, pos);
+    writeFighter(out, player);
     const auto focus = id(player->GetFocusVob());
     out << "},\"focus\":" << (focus.empty() ? "null" : quote(focus)) << ",\"nearby\":[";
     int count = 0;
@@ -225,7 +232,9 @@ Reply LiveWorld::observe(const Command& c, int tick) {
     out << "],\"blocked\":{\"forward\":" << blocked(0) << ",\"left\":" << blocked(-90)
         << ",\"right\":" << blocked(90) << "},\"dialog\":";
     auto& d = oCInformationManager::GetInformationManager();
-    out << interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null").json << '}';
+    out << interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null").json;
+    hits_.write(out, tick);
+    out << '}';
     return {out.str()};
 }
 
@@ -251,7 +260,17 @@ Reply LiveWorld::entity(const Command& c) {
     }
     std::ostringstream out;
     out.precision(9);
-    describe(out, v, name, seen, {});
+    std::string enemy;
+    if (auto* npc = v->CastTo<oCNpc>(); npc && npc->enemy && npc->enemy != player) {
+        auto* world = ogame->GetGameWorld();
+        for (auto it = world->voblist->next; it; it = it->next) {
+            if (it->data == npc->enemy && visible(it->data, 360)) {
+                enemy = id(it->data);
+                break;
+            }
+        }
+    }
+    describe(out, v, name, seen, enemy);
     return {out.str()};
 }
 
@@ -263,6 +282,9 @@ Reply LiveWorld::run(const Command& c, int tick) {
         worldName_ = name;
     }
     const size_t n = c.keys.size();
+    if (c.name == "passage" && n == 5) return passage(c);
+    if (c.name == "barrier" && n == 1) return barrier(c.keys[0]);
+    if (c.name == "replan" && n == 3) return waypoints(c);
     if (c.name == "access" && !n) {
         std::ostringstream out;
         out << std::boolalpha;

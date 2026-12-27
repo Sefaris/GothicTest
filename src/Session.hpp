@@ -1,6 +1,7 @@
 #pragma once
 #include "AlphaStats.hpp"
 #include "Engine.hpp"
+#include "CommandCards.hpp"
 #include "Frame.hpp"
 #include "Input.hpp"
 #include "LiveWorld.hpp"
@@ -39,6 +40,7 @@ private:
     bool visible_ = false;
     bool externalClock_ = false;
     LiveWorld liveWorld_;
+    CommandCards cards_;
     std::chrono::steady_clock::time_point lastLiveFrame_{};
     bool soundEnabled_ = false;
     int timeMultiplier_ = defaultTimeMultiplier;

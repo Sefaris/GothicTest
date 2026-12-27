@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.16](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.16) — 2026-12-27
+
+Use [runner 0.1.19](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.19) or later for command cards, combat events and passage scans.
+
+- Added optional in-game command cards, NPC animation and attack window samples, and a bounded log of damage, stagger and parry evidence in Live.
+- The native character screen now reports `characterScreenOpen` and accepts `releasekeys`. Live clients can pause background scans without losing control of the session.
+- Added the Live `passages` capability. The bridge samples clearance across the hero's width, checks support and elevation, and reports collisions, door and mover state, occupants and known room ownership.
+- Added per-world WayNet node IDs and a read-only A* query that can exclude up to six edges without editing the game's graph.
+
 ## [0.1.15](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.15) — 2026-12-27
 
 Use [runner 0.1.18](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.18) or later for Live maneuvers.
