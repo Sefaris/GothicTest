@@ -1,4 +1,5 @@
 #include "CommandBuffer.hpp"
+#include "AttackWindow.hpp"
 #include "PathSearch.hpp"
 #include "GameEncoding.hpp"
 #include "Playback.hpp"
@@ -16,6 +17,39 @@
 using namespace gothicTest;
 
 int main() {
+    {
+        // S_1HATTACK from a 140-frame clip. No animation restart between blows.
+        struct Hit { int hitOptFrame, hitEndFrame; };
+        const Hit hits[] = {{4,33}, {37,68}, {74,103}, {110,119}};
+        StrikeCursor strike;
+        unsigned serial = 0;
+        for (int i = 0; i < 4; ++i) {
+            const float impact = float(hits[i].hitOptFrame) + .62f;
+            const auto before = attackWindow(hits, 4, i, true, 140, impact - 2);
+            const auto during = attackWindow(hits, 4, i, false, 140, impact);
+            if (before.index != i || before.marker != hits[i].hitOptFrame ||
+                strike.update(serial, i * 4, 68, impact - 2, before) != std::string("wind-up")) return 111;
+            const auto id = strike.id;
+            if (id != unsigned(i + 1) ||
+                strike.update(serial, i * 4 + 1, 68, impact, during, true) != std::string("active") ||
+                strike.update(serial, i * 4 + 1, 68, impact, during) != std::string("active") ||
+                strike.update(serial, i * 4 + 2, 68, impact + 1, during) != std::string("recovery") ||
+                strike.id != id) return 112;
+            if (attackWindow(hits, 4, 0, true, 140, impact).index != i) return 113;
+        }
+        const Hit moving[] = {{16,0}};
+        const auto running = attackWindow(moving, 1, 0, true, 29, 17);
+        if (running.index != 0 || running.marker != 16 || running.end != 29) return 117;
+        const auto first = attackWindow(hits, 1, 0, true, 140, 38);
+        if (first.index != 0 || first.end != 33 || attackWindow(hits, 5, 0, true, 140, 2).index != -1 ||
+            attackWindow(hits, 4, 4, false, 140, 2).index != -1 ||
+            attackWindow(hits, 1, 0, true, 24, 2).index != -1) return 114;
+        strike.update(serial, 17, 68, 2, first);
+        if (strike.id != 5 || strike.update(serial, 18, 68, 1, first) != std::string("wind-up") ||
+            strike.id != 6 || strike.update(serial, 19, 68, 5, first) != std::string("active")) return 115;
+        if (strike.update(serial, 20, 77, 12, estimatedWindow(20)) != std::string("active") ||
+            strike.id != 7 || strike.index != -1) return 116;
+    }
     {
         bool closed = false;
         const auto expand = [&](int id, auto emit) {

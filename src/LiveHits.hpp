@@ -15,6 +15,7 @@ struct LiveHits {
         long long time;
         const char* kind;
         int source, target, before, after;
+        unsigned attackId;
     };
     std::array<Event, 48> recent{};
     unsigned serial = 0;
@@ -22,7 +23,8 @@ struct LiveHits {
     struct Scope {
         Scope(LiveWorld* world, int tick);
         ~Scope();
-        void record(const char* type, GT_API::oCNpc* source, GT_API::oCNpc* target, int hp) const;
+        unsigned contact(GT_API::oCNpc* source, GT_API::oCNpc* target) const;
+        void record(const char* type, GT_API::oCNpc* source, GT_API::oCNpc* target, int hp, unsigned attackId) const;
         LiveWorld* world;
         int tick;
         Scope* previous;

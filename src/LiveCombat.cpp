@@ -10,20 +10,33 @@ namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 
 namespace {
-// Prefer a live combo window bound to the exact active animation. A mod
-// or monster can omit combat markers, so label frame estimates separately.
-void attackWindow(std::ostream& out, oCNpc* npc, bool attacking) {
+zCModel* modelOf(oCNpc* npc) {
     auto* visual = npc->GetVisual();
-    auto* model = visual ? visual->CastTo<zCModel>() : nullptr;
+    return visual ? visual->CastTo<zCModel>() : nullptr;
+}
+
+bool usable(zCModelAniActive* channel) {
+    return channel && channel->protoAni && !channel->isFadingOut && std::isfinite(channel->actFrame);
+}
+
+AttackWindow windowOf(const oCAniCtrl_Human* ctrl, const zCModelAniActive* channel) {
+    const auto* ani = channel->protoAni;
+    if (ctrl && ctrl->hitAniID == ani->aniID)
+        return attackWindow(ctrl->comboInfo, ctrl->comboMax, ctrl->comboNr, ctrl->comboCanHit,
+                            ani->numFrames, channel->actFrame);
+    return estimatedWindow(ani->numFrames);
+}
+
+void writeAttack(std::ostream& out, oCNpc* npc, bool attacking, StrikeCursor& cursor, unsigned& serial, int tick) {
+    auto* model = modelOf(npc);
     auto* ctrl = npc->anictrl;
     const char* phase = nullptr;
-    const char* method = nullptr;
-    int opt = 0, end = 0;
+    AttackWindow window{};
     zCModelAniActive* selected = nullptr;
     if (model) for (int i = 0; i < model->numActiveAnis && i < zMDL_MAX_ANIS_PARALLEL; ++i) {
         auto* channel = model->aniChannels[i];
-        auto* ani = channel ? channel->protoAni : nullptr;
-        if (!ani || channel->isFadingOut || !std::isfinite(channel->actFrame)) continue;
+        if (!usable(channel)) continue;
+        auto* ani = channel->protoAni;
         if (!selected) selected = channel;
         const std::string name = ani->GetAniName().ToChar();
         const bool strike = name.find("ATTACK") != std::string::npos ||
@@ -31,28 +44,20 @@ void attackWindow(std::ostream& out, oCNpc* npc, bool attacking) {
         if (!strike && !(attacking && ctrl && ctrl->hitAniID == ani->aniID)) continue;
         if (ani->numFrames < 2) continue;
         selected = channel;
-        if (ctrl && ctrl->comboNr >= 0 && ctrl->comboNr < ANI_MAX_HIT) {
-            const auto& hit = ctrl->comboInfo[ctrl->comboNr];
-            if (hit.hitAni == ani->aniID && hit.hitOptFrame > 0 && hit.hitEndFrame >= hit.hitOptFrame &&
-                hit.hitEndFrame <= ani->numFrames) {
-                opt = hit.hitOptFrame;
-                end = hit.hitEndFrame;
-                method = "combo";
-            }
-        }
-        if (!method) {
-            opt = (std::max)(1, int(ani->numFrames * .40f));
-            end = int(ani->numFrames * .65f);
-            method = "estimated";
-        }
-        phase = channel->actFrame < opt ? "wind-up" : channel->actFrame <= end ? "active" : "recovery";
+        window = windowOf(ctrl, channel);
+        phase = cursor.update(serial, tick, ani->aniID, channel->actFrame, window);
         break;
     }
+    if (!phase) cursor = {};
     out << ",\"animations\":";
     writeAnimations(out, npc);
+    const bool native = phase && window.index >= 0;
     out << ",\"phase\":" << (phase ? quote(phase) : "null")
-        << ",\"phaseSource\":" << (method ? quote(method) : "null");
-    if (phase) out << ",\"activeStart\":" << opt << ",\"activeEnd\":" << end;
+        << ",\"phaseSource\":" << (phase ? quote(native ? "combo" : "estimated") : "null")
+        << ",\"attackId\":" << (phase ? std::to_string(cursor.id) : "null")
+        << ",\"comboIndex\":" << (native ? std::to_string(window.index) : "null")
+        << ",\"hitFrame\":" << (native ? std::to_string(window.marker) : "null");
+    if (phase) out << ",\"activeStart\":" << window.marker << ",\"activeEnd\":" << window.end;
     if (selected) {
         out << ",\"animation\":" << text(selected->protoAni->GetAniName())
             << ",\"frame\":" << selected->actFrame << ",\"frameCount\":" << selected->protoAni->numFrames;
@@ -60,7 +65,36 @@ void attackWindow(std::ostream& out, oCNpc* npc, bool attacking) {
 }
 }
 
-void writeFighter(std::ostream& out, oCNpc* npc) {
+// Between client polls the same channel can finish and restart at a higher
+// frame than the last observation. Follow only an already witnessed strike.
+void trackStrike(oCNpc* npc, StrikeCursor& cursor, unsigned& serial, int tick) {
+    auto* model = modelOf(npc);
+    if (model) for (int i = 0; i < model->numActiveAnis && i < zMDL_MAX_ANIS_PARALLEL; ++i) {
+        auto* channel = model->aniChannels[i];
+        if (!usable(channel) || channel->protoAni->aniID != cursor.animation) continue;
+        cursor.update(serial, tick, cursor.animation, channel->actFrame, windowOf(npc->anictrl, channel));
+        return;
+    }
+    cursor = {};
+}
+
+// Sample before OnDamage can replace an animation or remove its source.
+unsigned attackContact(oCNpc* npc, oCNpc* victim, StrikeCursor& cursor, unsigned& serial, int tick) {
+    auto* ctrl = npc->anictrl;
+    if (!ctrl || (ctrl->hitTarget && ctrl->hitTarget != victim)) return 0;
+    auto* model = modelOf(npc);
+    if (model) for (int i = 0; i < model->numActiveAnis && i < zMDL_MAX_ANIS_PARALLEL; ++i) {
+        auto* channel = model->aniChannels[i];
+        if (!usable(channel) || channel->protoAni->aniID != ctrl->hitAniID) continue;
+        const auto window = windowOf(ctrl, channel);
+        if (window.index < 0 || channel->actFrame < window.marker || channel->actFrame > window.end) continue;
+        cursor.update(serial, tick, ctrl->hitAniID, channel->actFrame, window, true);
+        return cursor.id;
+    }
+    return 0;
+}
+
+void writeFighter(std::ostream& out, oCNpc* npc, StrikeCursor& cursor, unsigned& serial, int tick) {
     const auto body = npc->GetBodyState() & BS_MAX;
     auto* msg = npc->eventManager ? npc->eventManager->GetActiveMessage() : nullptr;
     auto* attack = msg ? msg->CastTo<oCMsgAttack>() : nullptr;
@@ -73,7 +107,7 @@ void writeFighter(std::ostream& out, oCNpc* npc) {
         << ",\"routine\":" << bool(npc->state.curState.isRtnState)
         << ",\"aiState\":" << text(npc->state.curState.name)
         << ",\"staggered\":" << (body == BS_STUMBLE);
-    attackWindow(out, npc, striking);
+    writeAttack(out, npc, striking, cursor, serial, tick);
 }
 
 // Read the floor polygon at the proposed footstep. Ownership does not prove that

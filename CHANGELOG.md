@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.18](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.18) — 2026-12-27
+
+Use [runner 0.1.20](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.20) for per-strike conditions and interruptions in Live sequences. Replace `System/Autorun/GothicTest.dll` with the game closed, then restart Live.
+
+- Fixed Live attack phases for multi-strike clips such as `S_1HATTACK`. Scans and inspections now include a distinct `attackId` per strike, a zero-based `comboIndex` and the native `hitFrame` when available. Combat events identify the matching strike when known. The handshake advertises `attackIds: true`.
+
 ## [0.1.17](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.17) — 2026-12-27
 
 This fix works with [runner 0.1.19](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.19). Close the game, replace `System/Autorun/GothicTest.dll` and start a fresh Live session.

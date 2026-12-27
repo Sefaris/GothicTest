@@ -81,7 +81,8 @@ void position(std::ostream& out, const zVEC3& p) {
     out << '[' << p.n[0] << ',' << p.n[1] << ',' << p.n[2] << ']';
 }
 
-void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, const std::string& enemy) {
+void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, const std::string& enemy,
+              StrikeCursor& cursor, unsigned& serial, int tick) {
     const auto pos = v->GetPositionWorld();
     const float d = distance(pos, player->GetPositionWorld());
     const bool focused = player->GetFocusVob() == v;
@@ -97,7 +98,7 @@ void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, con
             << ",\"instance\":" << text(npc->GetInstanceName()) << ",\"hp\":" << npc->attribute[NPC_ATR_HITPOINTS]
             << ",\"hostile\":" << bool(npc->IsHostile(player))
             << ",\"weaponMode\":" << npc->GetWeaponMode() << ",\"fighting\":" << bool(npc->enemy);
-        writeFighter(out, npc);
+        writeFighter(out, npc, cursor, serial, tick);
         out << ",\"enemy\":" << (enemy.empty() ? "null" : quote(enemy))
             << ",\"target\":" << (npc->enemy == player ? quote("hero") : enemy.empty() ? "null" : quote(enemy))
             << ",\"targetDistance\":";
@@ -153,10 +154,36 @@ Reply probe(const Command& c) {
 
 void LiveWorld::reset() {
     known_.clear();
+    heroStrike_ = {};
+    trackingNpc_ = false;
+    trackedSerial_ = attackSerial_;
     hits_ = {};
     world_ = nullptr;
     interaction_.clearHistory();
     journal_.reset();
+}
+
+void LiveWorld::frame(int tick) {
+    interaction_.frame();
+    if (!world_ || world_ != ogame->GetWorld()) return;
+    if (heroStrike_.id && player) trackStrike(player, heroStrike_, attackSerial_, tick);
+    if (!trackingNpc_ && trackedSerial_ == attackSerial_) return;
+    trackingNpc_ = false;
+    auto& active = world_->activeVobList;
+    for (int i = 0; i < active.GetNumInList(); ++i) {
+        auto* v = active[i];
+        const auto it = known_.find(v);
+        if (!v || it == known_.end() || !it->second.strike.id) continue;
+        auto& seen = it->second;
+        auto* npc = v->CastTo<oCNpc>();
+        if (!npc || seen.node != v->globalVobTreeNode || seen.instance != npc->GetInstance()) {
+            seen.strike = {};
+            continue;
+        }
+        trackStrike(npc, seen.strike, attackSerial_, tick);
+        if (seen.strike.id) trackingNpc_ = true;
+    }
+    trackedSerial_ = attackSerial_;
 }
 
 std::string LiveWorld::id(zCVob* v) {
@@ -165,7 +192,7 @@ std::string LiveWorld::id(zCVob* v) {
     const int instance = (kind == "mob" || kind == "gate") ? -1 : static_cast<oCVob*>(v)->GetInstance();
     auto& seen = known_[v];
     if (!seen.serial || seen.node != v->globalVobTreeNode || seen.instance != instance)
-        seen = {v->globalVobTreeNode, instance, ++lastId_};
+        seen = {v->globalVobTreeNode, instance, ++lastId_, {}};
     return kind + ":" + std::to_string(seen.serial);
 }
 
@@ -205,7 +232,7 @@ Reply LiveWorld::observe(const Command& c, int tick) {
         << ",\"heading\":" << std::fmod(360.f + degrees * std::atan2(f.n[0], f.n[2]), 360.f)
         << ",\"weaponMode\":" << player->GetWeaponMode() << ",\"pos\":";
     position(out, pos);
-    writeFighter(out, player);
+    writeFighter(out, player, heroStrike_, attackSerial_, tick);
     const auto focus = id(player->GetFocusVob());
     out << "},\"focus\":" << (focus.empty() ? "null" : quote(focus)) << ",\"nearby\":[";
     int count = 0;
@@ -225,7 +252,8 @@ Reply LiveWorld::observe(const Command& c, int tick) {
                 }
             }
         }
-        describe(out, v, id(v), seen, enemy);
+        const auto name = id(v);
+        describe(out, v, name, seen, enemy, known_.at(v).strike, attackSerial_, tick);
         if (count >= limit) break;
     }
     const auto blocked = [&](float angle) { return trace(pos, direction(angle) * 100.f).found; };
@@ -238,7 +266,7 @@ Reply LiveWorld::observe(const Command& c, int tick) {
     return {out.str()};
 }
 
-Reply LiveWorld::entity(const Command& c) {
+Reply LiveWorld::entity(const Command& c, int tick) {
     const auto& name = c.keys.at(0);
     auto* v = resolve(name);
     const bool seen = visible(v, 360);
@@ -270,7 +298,7 @@ Reply LiveWorld::entity(const Command& c) {
             }
         }
     }
-    describe(out, v, name, seen, enemy);
+    describe(out, v, name, seen, enemy, known_.at(v).strike, attackSerial_, tick);
     return {out.str()};
 }
 
@@ -299,7 +327,7 @@ Reply LiveWorld::run(const Command& c, int tick) {
     if (c.name == "scan" && n == 5) return observe(c, tick);
     if (c.name == "ray" && n == 2) return probe(c);
     if ((c.name == "inspect" && (n == 1 || (n == 2 && c.keys[1] == "all"))) ||
-        ((c.name == "approach" || c.name == "ready") && n == 1)) return entity(c);
+        ((c.name == "approach" || c.name == "ready") && n == 1)) return entity(c, tick);
     if (((c.name == "nearwp" || c.name == "findwp") && n == 2) ||
         (c.name == "route" && n == 1)) return waypoints(c);
     if ((c.name == "dialog" && !n) || (c.name == "choose" && n == 1)) {

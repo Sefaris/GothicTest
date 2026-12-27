@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.hpp"
+#include "AttackWindow.hpp"
 #include "LiveInteraction.hpp"
 #include "LiveHits.hpp"
 #include "LiveStory.hpp"
@@ -13,11 +14,14 @@ int liveNumber(const std::string& value, int min, int max);
 class LiveWorld {
 public:
     void reset();
-    void frame() { interaction_.frame(); }
+    void frame(int tick);
     Reply run(const Command& command, int tick);
 private:
     // These are comparison keys only. Never dereference a cached address.
-    struct Identity { const void* node; int instance; unsigned serial; };
+    struct Identity { const void* node; int instance; unsigned serial; StrikeCursor strike; };
+    unsigned attackSerial_ = 0, trackedSerial_ = 0;
+    bool trackingNpc_ = false;
+    StrikeCursor heroStrike_;
     std::unordered_map<const GT_API::zCVob*, Identity> known_;
     unsigned lastId_ = 0;
     GT_API::zCWorld* world_ = nullptr;
@@ -29,7 +33,7 @@ private:
     std::string id(GT_API::zCVob* vob);
     GT_API::zCVob* resolve(const std::string& name);
     Reply observe(const Command&, int tick);
-    Reply entity(const Command&);
+    Reply entity(const Command&, int tick);
     Reply passage(const Command&);
     Reply barrier(const std::string& id);
 };

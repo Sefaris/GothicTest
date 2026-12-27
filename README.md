@@ -32,6 +32,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
+GothicTest 0.1.18 and runner 0.1.20 distinguish [individual strikes in Live](docs/protocol.md#live-combat-and-command-cards). Check `attackIds: true`, compare `frame` with `hitFrame` and use `attackId` to match a combat event to a swing.
+
 Use GothicTest 0.1.17 or later with runner 0.1.19 for `--show-commands` to keep the hero and focused NPC health bars visible. Restart the game after replacing the DLL.
 
 GothicTest 0.1.16 and runner 0.1.19 add [command cards and combat events](docs/protocol.md#live-combat-and-command-cards) and [passage scans](docs/protocol.md#live-passage-scans). Check `commandCards`, `combatEvents` and `passages` in the session details. Start Live with `--show-commands` to display actions in the game.

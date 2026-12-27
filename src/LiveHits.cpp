@@ -1,4 +1,5 @@
 #include "LiveHits.hpp"
+#include "LiveCombat.hpp"
 #include "LiveWorld.hpp"
 #include <chrono>
 #include <ostream>
@@ -17,12 +18,13 @@ void __fastcall damage(oCNpc* victim, void* edx, oCNpc::oSDamageDescriptor& hit)
     auto* sample = active;
     if (!sample || !victim) return originalDamage(victim, edx, hit);
     auto* attacker = hit.pNpcAttacker;
+    const unsigned attackId = hit.pFXHit ? 0 : sample->contact(attacker, victim);
     const int before = victim->attribute[NPC_ATR_HITPOINTS];
     const bool staggered = (victim->GetBodyState() & BS_MAX) == BS_STUMBLE;
     originalDamage(victim, edx, hit);
-    sample->record(victim->attribute[NPC_ATR_HITPOINTS] < before ? "hit" : "contact", attacker, victim, before);
+    sample->record(victim->attribute[NPC_ATR_HITPOINTS] < before ? "hit" : "contact", attacker, victim, before, attackId);
     if (!staggered && (victim->GetBodyState() & BS_MAX) == BS_STUMBLE)
-        sample->record("stagger", attacker, victim, before);
+        sample->record("stagger", attacker, victim, before, attackId);
 }
 
 void __fastcall parade(oCAniCtrl_Human*, void*, oCNpc*);
@@ -34,7 +36,9 @@ void __fastcall parade(oCAniCtrl_Human* controller, void* edx, oCNpc* other) {
         const bool otherGuards = (other->GetBodyState() & BS_MAX) == BS_PARADE;
         if (selfGuards != otherGuards) {
             auto* target = selfGuards ? self : other;
-            active->record("parry", selfGuards ? other : self, target, target->attribute[NPC_ATR_HITPOINTS]);
+            auto* source = selfGuards ? other : self;
+            active->record("parry", source, target, target->attribute[NPC_ATR_HITPOINTS],
+                           active->contact(source, target));
         }
     }
     originalParade(controller, edx, other);
@@ -46,7 +50,16 @@ LiveHits::Scope::Scope(LiveWorld* w, int frame) : world(w), tick(frame), previou
 }
 LiveHits::Scope::~Scope() { active = previous; }
 
-void LiveHits::Scope::record(const char* type, oCNpc* source, oCNpc* target, int hp) const {
+unsigned LiveHits::Scope::contact(oCNpc* source, oCNpc* target) const {
+    if (!source || source == target) return 0;
+    if (source == player) return attackContact(source, target, world->heroStrike_, world->attackSerial_, tick);
+    const auto it = world->known_.find(source);
+    if (it == world->known_.end() || it->second.node != source->globalVobTreeNode ||
+        it->second.instance != source->GetInstance()) return 0;
+    return attackContact(source, target, it->second.strike, world->attackSerial_, tick);
+}
+
+void LiveHits::Scope::record(const char* type, oCNpc* source, oCNpc* target, int hp, unsigned attackId) const {
     // IDs are assigned by perception, never by damage arriving from an unseen NPC.
     const auto actor = [&](oCNpc* npc) {
         if (npc && npc == player) return 0;
@@ -60,7 +73,7 @@ void LiveHits::Scope::record(const char* type, oCNpc* source, oCNpc* target, int
     const unsigned id = ++log.serial;
     log.recent[(id - 1) % log.recent.size()] = {id, tick,
         std::chrono::duration_cast<std::chrono::milliseconds>(time).count(), type,
-        a, b, hp, target->attribute[NPC_ATR_HITPOINTS]};
+        a, b, hp, target->attribute[NPC_ATR_HITPOINTS], attackId};
 }
 
 void LiveHits::write(std::ostream& out, int tick) const {
@@ -79,7 +92,8 @@ void LiveHits::write(std::ostream& out, int tick) const {
         actor(e.source);
         out << ",\"target\":";
         actor(e.target);
-        out << ",\"hpBefore\":" << e.before << ",\"hpAfter\":" << e.after << ",\"evidence\":\"engine\"}";
+        out << ",\"attackId\":" << (e.attackId ? std::to_string(e.attackId) : "null")
+            << ",\"hpBefore\":" << e.before << ",\"hpAfter\":" << e.after << ",\"evidence\":\"engine\"}";
         comma = true;
     }
     out << ']';

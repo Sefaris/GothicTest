@@ -99,7 +99,7 @@ bool Session::serve() {
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
+        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
         Reply reply;
@@ -180,7 +180,7 @@ void Session::advance(int count) {
             }
             KeyHold::endFrame();
         });
-        if (externalClock_ && loaded_) liveWorld_.frame();
+        if (externalClock_ && loaded_) liveWorld_.frame(frame_ + i + 1);
         // Audio capture paces the renderer from the game's real-time mix.
         if (live && !externalClock_ && !audio) {
             deadline += frameInterval(timeMultiplier_, fps);
