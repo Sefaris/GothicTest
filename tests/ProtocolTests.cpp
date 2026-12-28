@@ -1,5 +1,6 @@
 #include "CommandBuffer.hpp"
 #include "AttackWindow.hpp"
+#include "DialogueTape.hpp"
 #include "PathSearch.hpp"
 #include "GameEncoding.hpp"
 #include "Playback.hpp"
@@ -8,6 +9,7 @@
 #include "AudioBuffer.hpp"
 #include "AlphaStats.hpp"
 #include "HeldInput.hpp"
+#include "Plunder.hpp"
 #include "LoadingCapture.hpp"
 
 #include <sstream>
@@ -17,6 +19,47 @@
 using namespace gothicTest;
 
 int main() {
+    {
+        struct Pane { bool open; bool IsOpen() const { return open; } };
+        struct Link { Pane* data; Link* next; };
+        Pane hero{true}, corpse{true}, extra{false};
+        Link third{&extra, nullptr}, second{&corpse, &third}, first{&hero, &second};
+        if (plunderPane(&first, &hero, true) != &corpse ||
+            plunderPane(&first, &hero, false)) return 151;
+        extra.open = true;
+        if (plunderPane(&first, &hero, true)) return 152;
+        extra.open = false;
+        corpse.open = false;
+        if (plunderPane(&first, &hero, true)) return 153;
+        corpse.open = true;
+        hero.open = false;
+        if (plunderPane(&first, &hero, true)) return 154;
+        const auto key = parse("key ACTION_USE+RIGHT 1");
+        if (key.keys.size() != 2 || key.keys[0] != "ACTION_USE" || key.keys[1] != "RIGHT") return 155;
+        // An unbound physical digit must survive a separate arrow pulse.
+        HeldInput gesture;
+        constexpr int digit = 0x04, arrow = 0xC8;
+        gesture.down(digit, 0);
+        gesture.endFrame();
+        gesture.down(arrow, 1);
+        if (!gesture.pressed(digit) || gesture.keyEdge(digit) || !gesture.keyEdge(arrow)) return 156;
+        gesture.endFrame();
+        gesture.up(arrow);
+        if (gesture.pressed(arrow) || !gesture.pressed(digit)) return 157;
+        gesture.up(digit);
+        if (gesture.pressed(digit)) return 158;
+    }
+    {
+        DialogueTape tape;
+        for (int i = 0; i < 514; ++i) tape.append(1,1,"\"type\":\"line\"");
+        if (tape.read(0,1).find("\"seq\":3,") == std::string::npos ||
+            tape.read(0,1).find("\"gap\":true") == std::string::npos ||
+            tape.read(3,2).find("\"next\":5,") == std::string::npos) return 141;
+        tape.clear();
+        if (tape.read(5,2).find("\"gap\":true") == std::string::npos) return 142;
+        tape.append(1,2,"\"type\":\"choice\"");
+        if (tape.read(514,1).find("\"seq\":515,") == std::string::npos) return 143;
+    }
     {
         // S_1HATTACK from a 140-frame clip. No animation restart between blows.
         struct Hit { int hitOptFrame, hitEndFrame; };
@@ -70,6 +113,7 @@ int main() {
     if (scan.action != Action::Live || scan.name != "scan" ||
         scan.keys != std::vector<std::string>{"all", "1500", "120", "20", "0"} ||
         parse("sense choose choice:1:3").keys != std::vector<std::string>{"choice:1:3"} ||
+        parse("sense cursor").action != Action::Live || parse("sense cursor").name != "cursor" ||
         parse("sense skip").action != Action::Live || parse("skip").action != Action::Skip) return 80;
     const auto fresh = parse("loadframes 0 0,50,100");
     const auto saved = parse("loadframes 13 10,75 video");

@@ -1,10 +1,40 @@
 #include "JournalMenu.hpp"
 #include <stdexcept>
+#include <Union/Hook.h>
 #include <ZenGin/zGothicAPI.h>
 
+HOOKSPACE(JournalCallbacks, GetGameVersion() == GT_VERSION);
 namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 namespace {
+// Give the menu (including mod hooks) the original key. Suspend only the
+// synchronous inner item Run it actually requests, never the outer IPC loop.
+struct PendingItem {
+    zCMenuItemList* list;
+    zCMenuItemText* viewer;
+    bool enterList = false;
+    bool read = false;
+};
+thread_local PendingItem* pending = nullptr;
+#ifdef GOTHICTEST_G1
+constexpr unsigned long listRun = 0x004D8B50, itemRun = 0x004D45A0;
+#else
+constexpr unsigned long listRun = 0x004E5D90, itemRun = 0x004E14F0;
+#endif
+int __fastcall runList(zCMenuItemList*, void*);
+auto nativeList = Union::CreateHook(reinterpret_cast<void*>(listRun), &runList, Union::HookType::Hook_Detours);
+int __fastcall runList(zCMenuItemList* item, void* edx) {
+    if (!pending || pending->list != item) return nativeList(item, edx);
+    pending->enterList = true;
+    return 0;
+}
+int __fastcall runItem(zCMenuItem*, void*);
+auto nativeItem = Union::CreateHook(reinterpret_cast<void*>(itemRun), &runItem, Union::HookType::Hook_Detours);
+int __fastcall runItem(zCMenuItem* item, void* edx) {
+    if (!pending || pending->viewer != item) return nativeItem(item, edx);
+    pending->read = true;
+    return 0;
+}
 void leaveList(zCMenuItemList& list) {
     list.SetEnableHandleEvent(0);
     list.SetIsActive(0);
@@ -61,17 +91,21 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, int key) {
     const bool back = key == KEY_ESCAPE || key == KEY_LEFT || key == MOUSE_BUTTONRIGHT;
     const bool forward = key == KEY_RETURN || key == KEY_RIGHT || key == KEY_NUMPADENTER || key == MOUSE_BUTTONLEFT;
     const auto tab = selectedTab(menu);
+    PendingItem request{tab.list, menu.contentViewer};
+    struct Restore { PendingItem* old; ~Restore() { pending = old; } } restore{pending};
+    pending = &request;
     if (focus == JournalFocus::Tabs) {
-        if (!forward || !tab.list) {
-            auto* previous = menu.GetActiveItem();
-            menu.HandleEvent(key);
-            if (menu.m_exitState == zCMenu::GO && previous != menu.GetActiveItem()) {
-                if (tab.list) tab.list->Hide();
-                menu.SetInfo(menu.GetActiveItem());
-                if (auto* next = selectedTab(menu).list) next->Show();
-            }
-        } else if (tab.list->m_list.GetNumInList() > 0) {
+        auto* previous = menu.GetActiveItem();
+        menu.HandleEvent(key);
+        const bool activated = menu.m_exitState == zCMenu::GO;
+        if (activated) menu.m_exitState = zCMenu::NONE;
+        if (previous != menu.GetActiveItem()) {
+            if (tab.list) tab.list->Hide();
+            menu.SetInfo(menu.GetActiveItem());
+            if (auto* next = selectedTab(menu).list) next->Show();
+        } else if (tab.list && (activated || request.enterList) && tab.list->m_list.GetNumInList() > 0) {
             auto& list = *tab.list;
+            list.m_bLeaveItem = 0;
             list.Enter();
             list.SetIsActive(1);
             list.SetEnableHandleEvent(1);
@@ -96,13 +130,24 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, int key) {
             viewer->HandleEvent(key);
             drawPage(*viewer);
         }
-    } else if (back) {
-        leaveList(list);
-        focus = JournalFocus::Tabs;
-    } else if (!forward) {
-        list.HandleEvent(key);
-        list.UpdateContent();
     } else {
+        auto* previous = menu.GetActiveItem();
+        list.HandleEvent(key);
+        // Vanilla RIGHT leaves the list's inner Run to show its content.
+        // A mod changing the tab takes precedence over that transition.
+        if (previous != menu.GetActiveItem() || (!forward && list.m_bLeaveItem) || back) {
+            leaveList(list);
+            focus = JournalFocus::Tabs;
+            if (previous != menu.GetActiveItem()) {
+                list.Hide();
+                menu.SetInfo(menu.GetActiveItem());
+                if (auto* next = selectedTab(menu).list) next->Show();
+            }
+            return;
+        }
+        list.m_bLeaveItem = 0;
+        list.UpdateContent();
+        if (!request.read && !forward) return;
         const int index = list.m_cur_element;
         if (!viewer || index < 0 || index >= list.m_list.GetNumInList())
             throw std::runtime_error("Journal entry unavailable");
@@ -121,3 +166,4 @@ void navigateJournal(oCMenu_Log& menu, JournalFocus& focus, int key) {
     }
 }
 } // namespace gothicTest::GT_VARIANT
+HOOKSPACE(Global, true);

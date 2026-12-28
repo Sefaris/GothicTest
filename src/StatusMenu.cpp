@@ -39,7 +39,15 @@ void Session::dispatchKeys(const Command& command) {
     if (status_) {
         for (const auto& key : codes) {
             if (!key.code) continue;
-            status_->HandleEvent(key.code);
+            if (status_->GetName() == "MENU_LOG") {
+                if (zCMenu::GetActive() != status_) throw std::runtime_error("Another menu is active");
+                auto& log = *static_cast<oCMenu_Log*>(status_);
+                navigateJournal(log, journalFocus_, key.code);
+                if (log.forcedSelAction && (log.forceSelAction == SEL_ACTION_BACK || log.forceSelAction == SEL_ACTION_CLOSE)) {
+                    log.forcedSelAction = 0;
+                    log.HandleSelAction(log.forceSelAction, log.forceSelAction_S, log.forceSelActionItem);
+                }
+            } else status_->HandleEvent(key.code);
             if (status_->m_exitState != zCMenu::NONE) {
                 // The outer dispatch renders the last tick in the world. For
                 // keydown that is the only tick, for a pulse it is the release.
@@ -74,7 +82,7 @@ void Session::renderKeys(std::unique_ptr<KeyHold>& pulse, int frames) {
 }
 
 std::optional<int> Session::runStatus(zCMenu& menu) {
-    if (!current || current->opened || !(menu.GetName() == "MENU_STATUS")) return std::nullopt;
+    if (!current || current->opened || (!(menu.GetName() == "MENU_STATUS") && !(menu.GetName() == "MENU_LOG"))) return std::nullopt;
     current->opened = true;
     try {
         current->session.statusLoop(menu, current->pulse, current->frames);
@@ -84,21 +92,35 @@ std::optional<int> Session::runStatus(zCMenu& menu) {
     return menu.m_exitState == zCMenu::NONE ? zCMenu::BACK : menu.m_exitState;
 }
 
+Reply Session::modalState() {
+    const bool log = status_ && status_->GetName() == "MENU_LOG";
+    auto reply = inspect({Action::State}, frame_, alpha_, status_ && !log);
+    if (log && zCMenu::GetActive() == status_) {
+        const auto view = inspectMenu(static_cast<oCMenu_Log*>(status_), journalFocus_);
+        reply.json.pop_back();
+        reply.json += ",\"journalScreen\":" + view.json + "}";
+    }
+    return reply;
+}
+
 void Session::statusLoop(zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int frames) {
     zCMenu::activeList.InsertEnd(&menu);
     menu.Activate();
     menu.Enter();
     status_ = &menu;
+    journalFocus_ = JournalFocus::Tabs;
     struct Leave {
         zCMenu*& screen;
+        JournalFocus& focus;
         ~Leave() {
+            if (screen->GetName() == "MENU_LOG") leaveJournal(*static_cast<oCMenu_Log*>(screen), focus);
             screen->Leave();
             zCMenu::activeList.RemoveOrder(screen);
             screen = nullptr;
         }
-    } leave{status_};
+    } leave{status_, journalFocus_};
     renderKeys(pulse, frames);
-    Reply reply = inspect({Action::State}, frame_, alpha_, true);
+    Reply reply = modalState();
     std::string line;
     while (menu.m_exitState == zCMenu::NONE) {
         channel_.send(reply);

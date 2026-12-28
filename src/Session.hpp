@@ -34,6 +34,7 @@ private:
     GT_API::zCMenu* status_ = nullptr;
     void dispatchKeys(const Command& command);
     void renderKeys(std::unique_ptr<KeyHold>& pulse, int frames);
+    Reply modalState();
     void statusLoop(GT_API::zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int frames);
     bool loaded_ = false;
     bool capture_ = true;

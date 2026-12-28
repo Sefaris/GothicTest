@@ -2,11 +2,13 @@
 #include "LiveCombat.hpp"
 #include "Dialogue.hpp"
 #include "Inspect.hpp"
+#include "Inventory.hpp"
 #include "Waypoints.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <sstream>
+#include <unordered_set>
 #include <stdexcept>
 #include <ZenGin/zGothicAPI.h>
 
@@ -141,7 +143,7 @@ Reply probe(const Command& c) {
     const auto p = player->GetPositionWorld();
     const auto offset = direction(angle) * range;
     const auto ray = trace(p, offset);
-    const auto floor = trace(p + offset, zVEC3(0, -400.f, 0));
+    const auto floor = trace(ray.found ? ray.position : p + offset, zVEC3(0, -400.f, 0));
     std::ostringstream out;
     out << std::boolalpha << "{\"hit\":" << ray.found << ",\"distance\":" << ray.length << ",\"point\":";
     position(out, ray.position);
@@ -153,17 +155,48 @@ Reply probe(const Command& c) {
 }
 
 void LiveWorld::reset() {
+    events.reset();
     known_.clear();
     heroStrike_ = {};
     trackingNpc_ = false;
     trackedSerial_ = attackSerial_;
-    hits_ = {};
+    hits_.reset();
     world_ = nullptr;
     interaction_.clearHistory();
     journal_.reset();
 }
 
+// Resolve the damaged participants while this frame is still current, after
+// OnDamage has returned. Never raycast from the middle of collision handling.
+void LiveWorld::observeHits(int tick) {
+    auto& ring = hits_.recent;
+    if (!hits_.serial || ring[(hits_.serial-1)%ring.size()].tick != tick) return;
+    std::unordered_set<int> seen{0};
+    const auto here = player->GetPositionWorld();
+    zCArray<zCVob*> nearby;
+    collect(nearby, 1500);
+    for (int i = 0; i < nearby.GetNumInList(); ++i) {
+        auto* v = nearby[i];
+        if (!v || !known_.count(v) || distance(here, v->GetPositionWorld()) > 1500) continue;
+        auto* npc = v->CastTo<oCNpc>();
+        const auto& known = known_.at(v);
+        if (npc && known.node == v->globalVobTreeNode && known.instance == npc->GetInstance() &&
+            visible(v, 120)) seen.insert(int(known.serial));
+    }
+    for (unsigned i = hits_.serial > ring.size() ? hits_.serial - unsigned(ring.size()) : 0;
+         i < hits_.serial; ++i) {
+        auto& e = ring[i%ring.size()];
+        if (e.tick != tick || !e.serial || e.publicId) continue;
+        e.sourceSeen = seen.count(e.source) != 0;
+        e.targetSeen = seen.count(e.target) != 0;
+        if (e.target == 0 || (e.sourceSeen && e.targetSeen)) e.publicId = ++hits_.publicSerial;
+    }
+}
+
 void LiveWorld::frame(int tick) {
+    bind();
+    events.sync(tick);
+    observeHits(tick);
     interaction_.frame();
     if (!world_ || world_ != ogame->GetWorld()) return;
     if (heroStrike_.id && player) trackStrike(player, heroStrike_, attackSerial_, tick);
@@ -233,7 +266,8 @@ Reply LiveWorld::observe(const Command& c, int tick) {
         << ",\"weaponMode\":" << player->GetWeaponMode() << ",\"pos\":";
     position(out, pos);
     writeFighter(out, player, heroStrike_, attackSerial_, tick);
-    const auto focus = id(player->GetFocusVob());
+    auto* focused = player->GetFocusVob();
+    const auto focus = c.name != "forward" || (focused && visible(focused, fov)) ? id(focused) : std::string{};
     out << "},\"focus\":" << (focus.empty() ? "null" : quote(focus)) << ",\"nearby\":[";
     int count = 0;
     for (const auto& entry : objects) {
@@ -261,7 +295,7 @@ Reply LiveWorld::observe(const Command& c, int tick) {
         << ",\"right\":" << blocked(90) << "},\"dialog\":";
     auto& d = oCInformationManager::GetInformationManager();
     out << interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null").json;
-    hits_.write(out, tick);
+    hits_.write(out, tick, c.name == "forward");
     out << '}';
     return {out.str()};
 }
@@ -302,14 +336,24 @@ Reply LiveWorld::entity(const Command& c, int tick) {
     return {out.str()};
 }
 
-Reply LiveWorld::run(const Command& c, int tick) {
+void LiveWorld::bind() {
     const auto* name = ogame->GetGameWorld()->worldName.ToChar();
     if (world_ != ogame->GetWorld() || worldName_ != name) {
         reset();
         world_ = ogame->GetWorld();
         worldName_ = name;
     }
+}
+
+Reply LiveWorld::run(const Command& c, int tick) {
+    bind();
     const size_t n = c.keys.size();
+    if (c.name == "history" && n == 2)
+        return events.read(liveNumber(c.keys[0], 0, 2147483647), liveNumber(c.keys[1], 1, 100));
+    if (c.name == "cursor" && !n) return liveInventoryCursor(tick);
+    if (c.name == "loot" && !n) return lootView();
+    if (c.name == "spell" && !n) return spellView(events);
+    if ((c.name == "localwp" || c.name == "graph") && n == 2) return waypointPage(c, tick);
     if (c.name == "passage" && n == 5) return passage(c);
     if (c.name == "barrier" && n == 1) return barrier(c.keys[0]);
     if (c.name == "replan" && n == 3) return waypoints(c);
@@ -324,6 +368,18 @@ Reply LiveWorld::run(const Command& c, int tick) {
         if (!npc) throw std::invalid_argument("Expected an NPC ID");
         return rangedState(npc, visible(npc, 360));
     }
+    if (c.name == "contacts" && n == 2) {
+        std::ostringstream result;
+        result << "{\"tick\":" << tick;
+        hits_.write(result, tick, liveNumber(c.keys[1],0,1) != 0, liveNumber(c.keys[0],0,2147483647));
+        return {result.str() + "}"};
+    }
+    if (c.name == "forward" && n == 5) {
+        liveNumber(c.keys[1],1,1500);
+        liveNumber(c.keys[2],1,120);
+        liveNumber(c.keys[4],0,0);
+        return observe(c,tick);
+    }
     if (c.name == "scan" && n == 5) return observe(c, tick);
     if (c.name == "ray" && n == 2) return probe(c);
     if ((c.name == "inspect" && (n == 1 || (n == 2 && c.keys[1] == "all"))) ||
@@ -332,7 +388,10 @@ Reply LiveWorld::run(const Command& c, int tick) {
         (c.name == "route" && n == 1)) return waypoints(c);
     if ((c.name == "dialog" && !n) || (c.name == "choose" && n == 1)) {
         auto& d = oCInformationManager::GetInformationManager();
-        return interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null", n ? c.keys[0] : "");
+        if (n) events.sync(tick);
+        auto result = interaction_.dialog(inDialogue() ? quote(id(d.Npc)) : "null", n ? c.keys[0] : "");
+        if (n) events.choice(tick, interaction_.lastChoice());
+        return result;
     }
     if (c.name == "skip" && !n) return interaction_.skip();
     if (c.name == "interacting" && n == 1)

@@ -143,6 +143,7 @@ std::vector<GameKey> gameplayKeys(const std::string& name) {
     if (name == "ACTION_WEAPON") return {boundKey(GAME_WEAPON)};
     if (name == "ACTION_JUMP") return {boundKey(GAME_SMOVE)};
     if (name == "ACTION_SNEAK") return {boundKey(GAME_SNEAK)};
+    if (name == "ACTION_JOURNAL") return {boundKey(GAME_SCREEN_LOG)};
     if (name == "ACTION_INVENTORY") return {boundKey(GAME_INVENTORY)};
     // Classic combat holds the action key and a direction together. Resolve
     // both bindings before touching input, even when one has been unbound.

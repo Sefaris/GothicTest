@@ -99,7 +99,7 @@ bool Session::serve() {
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
+        ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
         Reply reply;
@@ -169,6 +169,9 @@ void Session::advance(int count) {
             throw std::runtime_error("Session lost");
         if (!status_ && loaded_ && ogame->IsOnPause()) ogame->Unpause();
         if (!status_ && skippingSpeech()) alignDialogueTurn();
+        auto* liveEvents = externalClock_ && loaded_ && !status_ ? &liveWorld_.events : nullptr;
+        if (liveEvents) liveWorld_.bind();
+        LiveEvents::Scope captureEvents(liveEvents, frame_ + i + 1);
         LiveHits::Scope hits(externalClock_ && loaded_ && !status_ ? &liveWorld_ : nullptr, frame_ + i + 1);
         renderFrame(capture_ && i == renders - 1, recording, [this] {
             auto cards = cards_.views();
@@ -476,7 +479,7 @@ Reply Session::run(const Command& command) {
     case Action::Load: break;
     default: return inspect(command, frame_, alpha_, status_ != nullptr);
     }
-    return inspect({Action::State}, frame_, alpha_, status_ != nullptr);
+    return modalState();
 }
 
 } // namespace gothicTest::GT_VARIANT

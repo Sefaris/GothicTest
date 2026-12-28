@@ -16,10 +16,16 @@ struct LiveHits {
         const char* kind;
         int source, target, before, after;
         unsigned attackId;
+        int combo;
+        bool dead, knockout;
+        unsigned publicId = 0;
+        bool sourceSeen = false, targetSeen = false;
     };
-    std::array<Event, 48> recent{};
+    std::array<Event, 256> recent{};
+    unsigned publicSerial = 0;
+    void reset() { recent = {}; }
     unsigned serial = 0;
-    void write(std::ostream& out, int tick) const;
+    void write(std::ostream& out, int tick, bool fair = false, int after = -1) const;
     struct Scope {
         Scope(LiveWorld* world, int tick);
         ~Scope();

@@ -64,39 +64,56 @@ void LiveHits::Scope::record(const char* type, oCNpc* source, oCNpc* target, int
     const auto actor = [&](oCNpc* npc) {
         if (npc && npc == player) return 0;
         const auto it = world->known_.find(npc);
-        return it == world->known_.end() ? -1 : int(it->second.serial);
+        return it == world->known_.end() || it->second.node != npc->globalVobTreeNode ||
+            it->second.instance != npc->GetInstance() ? -1 : int(it->second.serial);
     };
     const int a = actor(source), b = actor(target);
     if (b < 0 || (a < 0 && b != 0)) return;
     auto& log = world->hits_;
     const auto time = std::chrono::system_clock::now().time_since_epoch();
+    int combo = -1;
+    if (attackId) {
+        if (source == player && world->heroStrike_.id == attackId) combo = world->heroStrike_.index;
+        const auto src = world->known_.find(source);
+        if (src != world->known_.end() && src->second.strike.id == attackId) combo = src->second.strike.index;
+    }
     const unsigned id = ++log.serial;
     log.recent[(id - 1) % log.recent.size()] = {id, tick,
         std::chrono::duration_cast<std::chrono::milliseconds>(time).count(), type,
-        a, b, hp, target->attribute[NPC_ATR_HITPOINTS], attackId};
+        a, b, hp, target->attribute[NPC_ATR_HITPOINTS], attackId, combo,
+        bool(target->IsDead()), bool(target->IsUnconscious())};
 }
 
-void LiveHits::write(std::ostream& out, int tick) const {
+void LiveHits::write(std::ostream& out, int tick, bool fair, int after) const {
     const auto actor = [&](int id) {
         if (id < 0) out << "null";
         else if (!id) out << "\"hero\"";
         else out << "\"npc:" << id << '"';
     };
     out << ",\"events\":[";
+    const auto latest = fair ? publicSerial : serial;
+    unsigned first = latest + 1;
     bool comma = false;
     for (unsigned i = serial > recent.size() ? serial - unsigned(recent.size()) : 0; i < serial; ++i) {
         const auto& e = recent[i % recent.size()];
-        if (tick - e.tick > 240) continue;
-        out << (comma ? "," : "") << "{\"id\":" << e.serial << ",\"tick\":" << e.tick
+        const auto eventId = fair ? e.publicId : e.serial;
+        if (!eventId || (after < 0 && tick - e.tick > 240)) continue;
+        if (first > eventId) first = eventId;
+        if (after >= 0 && unsigned(after) >= eventId && unsigned(after) <= latest) continue;
+        const bool sourceKnown = !fair || e.sourceSeen;
+        out << (comma ? "," : "") << "{\"id\":" << eventId << ",\"tick\":" << e.tick
             << ",\"timestamp\":" << e.time << ",\"type\":\"" << e.kind << "\",\"source\":";
-        actor(e.source);
+        actor(sourceKnown ? e.source : -1);
         out << ",\"target\":";
         actor(e.target);
-        out << ",\"attackId\":" << (e.attackId ? std::to_string(e.attackId) : "null")
+        out << ",\"attackId\":" << (sourceKnown && e.attackId ? std::to_string(e.attackId) : "null")
+            << ",\"comboIndex\":" << (sourceKnown && e.combo >= 0 ? std::to_string(e.combo) : "null")
+            << ",\"dead\":" << (e.dead ? "true" : "false") << ",\"knockout\":" << (e.knockout ? "true" : "false")
             << ",\"hpBefore\":" << e.before << ",\"hpAfter\":" << e.after << ",\"evidence\":\"engine\"}";
         comma = true;
     }
-    out << ']';
+    const bool gap = after >= 0 && (unsigned(after) < first - 1 || unsigned(after) > latest);
+    out << "],\"cursor\":" << latest << ",\"gap\":" << (gap ? "true" : "false");
 }
 }
 HOOKSPACE(Global, true);

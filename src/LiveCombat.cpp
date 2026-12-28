@@ -96,13 +96,15 @@ unsigned attackContact(oCNpc* npc, oCNpc* victim, StrikeCursor& cursor, unsigned
 
 void writeFighter(std::ostream& out, oCNpc* npc, StrikeCursor& cursor, unsigned& serial, int tick) {
     const auto body = npc->GetBodyState() & BS_MAX;
+    const bool dead = npc->IsDead() != 0;
     auto* msg = npc->eventManager ? npc->eventManager->GetActiveMessage() : nullptr;
     auto* attack = msg ? msg->CastTo<oCMsgAttack>() : nullptr;
     const bool striking = body == BS_HIT || (attack &&
         (attack->subType <= oCMsgAttack::EV_ATTACKFINISH || attack->subType == oCMsgAttack::EV_SHOOTAT ||
          attack->subType == oCMsgAttack::EV_ATTACKBOW || attack->subType == oCMsgAttack::EV_ATTACKMAGIC));
     out << ",\"targetingHero\":" << (npc->enemy == player)
-        << ",\"attacking\":" << striking << ",\"dead\":" << bool(npc->IsDead())
+        << ",\"attacking\":" << striking << ",\"dead\":" << dead
+        << ",\"knockout\":" << (!dead && npc->IsUnconscious())
         << ",\"moving\":" << (body == BS_RUN || body == BS_WALK)
         << ",\"routine\":" << bool(npc->state.curState.isRtnState)
         << ",\"aiState\":" << text(npc->state.curState.name)

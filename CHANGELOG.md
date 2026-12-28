@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.19](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.19) — 2026-12-28
+
+Use [runner 0.1.21](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.21) for fair Live. Close the game, replace `System/Autorun/GothicTest.dll` and restart Live. Protocol 1 remains compatible with existing test scenarios.
+
+- Added G1 plunder mode and open pane checks for separate corpse inventories. Report the G1 loot transfer gesture.
+- Exposed the spell selector's open and movement flags, the injected 3 key state and the observed knockout state of visible fighters.
+- Added the Live-only `liveInventoryCursor` capability. Read the active hero pane, selection, G1 category when known and basic item requirements. Hide the selection during trade, looting, interactions and ambiguous contexts.
+- Added bounded forward scans, local waypoint and diagnostic graph pages, dialogue history and cursor-based combat outcomes for Live sessions. Discovery and planning stay in the client.
+- Added Live spellbook and open loot pane observations. Report hero spell casts from the engine.
+- Kept the Live channel responsive during native journal input, including a remapped journal key. Forward original arrow keys to journal handlers in both test and Live menus.
+
+The separate G1 corpse panel and physical 3 + Up selector gesture have offline regression coverage. Both still need confirmation in the game.
+
 ## [0.1.18](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.18) — 2026-12-27
 
 Use [runner 0.1.20](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.20) for per-strike conditions and interruptions in Live sequences. Replace `System/Autorun/GothicTest.dll` with the game closed, then restart Live.

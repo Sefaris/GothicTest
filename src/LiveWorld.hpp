@@ -3,6 +3,7 @@
 #include "AttackWindow.hpp"
 #include "LiveInteraction.hpp"
 #include "LiveHits.hpp"
+#include "LiveEvents.hpp"
 #include "LiveStory.hpp"
 #include "Protocol.hpp"
 #include <unordered_map>
@@ -13,7 +14,9 @@ namespace gothicTest::GT_VARIANT {
 int liveNumber(const std::string& value, int min, int max);
 class LiveWorld {
 public:
+    LiveEvents events;
     void reset();
+    void bind();
     void frame(int tick);
     Reply run(const Command& command, int tick);
 private:
@@ -32,6 +35,7 @@ private:
     LiveJournal journal_;
     std::string id(GT_API::zCVob* vob);
     GT_API::zCVob* resolve(const std::string& name);
+    void observeHits(int tick);
     Reply observe(const Command&, int tick);
     Reply entity(const Command&, int tick);
     Reply passage(const Command&);

@@ -1,6 +1,7 @@
 #include "Waypoints.hpp"
 #include "PathSearch.hpp"
 #include <unordered_map>
+#include <unordered_set>
 #include "LiveWorld.hpp"
 #include "Inspect.hpp"
 #include <algorithm>
@@ -139,6 +140,81 @@ Reply plan(zCWaypoint* end) {
     if (points.back() != end) points.clear();
     return routeReply(Graph{}, points);
 }
+}
+
+namespace {
+bool clearLine(const zVEC3& start, const zVEC3& end) {
+    return !ogame->GetWorld()->TraceRayNearestHit(start, end - start, player,
+        zTRACERAY_STAT_POLY | zTRACERAY_VOB_IGNORE_NO_CD_DYN);
+}
+
+// WayNet vertices have no visual. Only disclose nodes whose physical location
+// can be seen, with solid footing nearby. A visit still requires an unobstructed ray.
+bool localPoint(zCWaypoint* wp, int radius, int fov) {
+    const auto p = wp->GetPositionWorld(), here = player->GetPositionWorld();
+    if (distance(p, here) > radius) return false;
+    const auto delta = p - here;
+    const auto f = player->GetAtVectorWorld(), r = player->GetRightVectorWorld();
+    const float angle = std::atan2(delta.n[0]*r.n[0]+delta.n[2]*r.n[2],
+                                  delta.n[0]*f.n[0]+delta.n[2]*f.n[2]);
+    if (std::hypot(delta.n[0], delta.n[2]) > 1.f && std::abs(angle) > fov * .00872664626f) return false;
+    const auto target = p + zVEC3(0, 35.f, 0);
+    if (!clearLine(here + zVEC3(0, 60.f, 0), target)) return false;
+    return ogame->GetWorld()->TraceRayNearestHit(target, zVEC3(0,-195.f,0), player,
+        zTRACERAY_STAT_POLY | zTRACERAY_VOB_IGNORE) != 0;
+}
+}
+
+Reply waypointPage(const Command& command, int tick) {
+    const bool local = command.name == "localwp";
+    const auto first = local ? 0 : liveNumber(command.keys[0], 0, 10000000);
+    const auto limit = local ? 128 : liveNumber(command.keys[1], 1, 100);
+    const auto radius = local ? liveNumber(command.keys[0], 1, 1500) : 1500;
+    const auto fov = local ? liveNumber(command.keys[1], 1, 120) : 120;
+    const auto here = player->GetPositionWorld();
+    std::vector<zCWaypoint*> points;
+    std::unordered_set<zCWaypoint*> visible;
+    for (auto it = net()->wplist.next; it; it = it->next) {
+        auto* wp = it->data;
+        if (!wp || !wp->GetName().Length()) continue;
+        if (local && !localPoint(wp, radius, fov)) continue;
+        points.push_back(wp);
+    }
+    if (local) {
+        std::stable_sort(points.begin(), points.end(), [&](auto* a, auto* b) {
+            return distance(a->GetPositionWorld(), here) < distance(b->GetPositionWorld(), here);
+        });
+        if (points.size() > size_t(limit)) points.resize(limit);
+        visible.insert(points.begin(), points.end());
+    }
+    const int end = (std::min)(int(points.size()), first + limit);
+    std::ostringstream out;
+    out.precision(9);
+    out << std::boolalpha << "{\"world\":" << text(ogame->GetGameWorld()->worldName)
+        << ",\"tick\":" << tick << ",\"next\":" << (end < int(points.size()) ? std::to_string(end) : "null")
+        << ",\"points\":[";
+    for (int i = first; i < end; ++i) {
+        auto* wp = points[i];
+        const auto p = wp->GetPositionWorld();
+        const bool seen = local || localPoint(wp, radius, fov);
+        out << (i == first ? "" : ",") << "{\"name\":" << text(wp->GetName())
+            << ",\"pos\":[" << p.n[0] << ',' << p.n[1] << ',' << p.n[2]
+            << "],\"visible\":" << seen << ",\"visited\":" << (seen && distance(here,p) <= 100)
+            << ",\"technical\":" << !seen << ",\"connections\":[";
+        bool comma = false;
+        for (auto it = wp->wayList.next; it; it = it->next) {
+            auto* edge = it->data;
+            if (!edge || (edge->left != wp && edge->right != wp)) continue;
+            auto* next = edge->GetGoalWaypoint(wp);
+            if (!next) continue;
+            if (local && (!visible.count(next) || edge->chasm || edge->jump ||
+                !clearLine(p + zVEC3(0,35.f,0), next->GetPositionWorld() + zVEC3(0,35.f,0)))) continue;
+            out << (comma ? "," : "") << text(next->GetName());
+            comma = true;
+        }
+        out << "]}";
+    }
+    return {out.str() + "]}"};
 }
 
 Reply routeTo(const zVEC3& position) { return plan(net()->GetNearestWaypoint(position)); }
