@@ -1,5 +1,6 @@
 #include "LiveWorld.hpp"
 #include "LiveCombat.hpp"
+#include "LiveItems.hpp"
 #include "Dialogue.hpp"
 #include "Inspect.hpp"
 #include "Inventory.hpp"
@@ -84,7 +85,8 @@ void position(std::ostream& out, const zVEC3& p) {
 }
 
 void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, const std::string& enemy,
-              StrikeCursor& cursor, unsigned& serial, int tick) {
+              StrikeCursor& cursor, unsigned& serial, int tick, int fov, bool forward,
+              LiveItems* items = nullptr, int radius = 0) {
     const auto pos = v->GetPositionWorld();
     const float d = distance(pos, player->GetPositionWorld());
     const bool focused = player->GetFocusVob() == v;
@@ -111,6 +113,26 @@ void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, con
     } else if (auto* item = v->CastTo<oCItem>()) {
         out << ",\"type\":\"item\",\"name\":" << text(item->GetName(0), true)
             << ",\"instance\":" << text(item->GetInstanceName()) << ",\"amount\":" << item->amount;
+        const auto sample = !seen ? ItemSample{} : items ? items->sample(item) : inspectWorldItem(item);
+        const auto& facts = sample.facts;
+        available = available && facts.available();
+        // Never expose a holder identity or a hidden inventory. Mask a link
+        // whose carrier was not observable from the same forward viewpoint.
+        const bool mask = forward && ((sample.host && sample.host != player &&
+            (distance(sample.host->GetPositionWorld(), player->GetPositionWorld()) > radius ||
+             !visible(sample.host, fov))) || facts.place == ItemPlace::Container);
+        if (mask || facts.place == ItemPlace::Unknown) {
+            out << ",\"placement\":\"unknown\",\"held\":null,\"attached\":null,\"ground\":null";
+        } else {
+            out << ",\"placement\":" << quote(placementName(facts.place))
+                << ",\"held\":" << (facts.place == ItemPlace::Held)
+                << ",\"attached\":" << facts.attached()
+                << ",\"ground\":" << (facts.place == ItemPlace::Ground);
+        }
+        out << ",\"available\":" << available;
+        if (!forward && seen && facts.place != ItemPlace::Unknown)
+            out << ",\"ownership\":" << quote(facts.claim == Claim::Restricted ? "restricted" :
+                facts.claim == Claim::Player ? "player" : "unmarked");
         action = "item pick " + id;
     } else if (auto* mob = v->CastTo<oCMobInter>()) {
         auto* lock = mob->CastTo<oCMobLockable>();
@@ -249,7 +271,9 @@ Reply LiveWorld::observe(const Command& c, int tick) {
     const bool diagnostic = liveNumber(c.keys.at(4), 0, 1) != 0;
     const auto pos = player->GetPositionWorld(), f = player->GetAtVectorWorld();
     zCArray<zCVob*> vobs;
-    collect(vobs, float(radius));
+    // Include possible carriers of items near the query boundary. Only
+    // targets within the original radius may receive IDs or be returned.
+    collect(vobs, float(radius) + (kind == "item" || kind == "all" ? hostMargin : 0.f));
     std::vector<std::pair<float, zCVob*>> objects;
     for (int i = 0; i < vobs.GetNumInList(); ++i) {
         auto* v = vobs[i];
@@ -259,6 +283,18 @@ Reply LiveWorld::observe(const Command& c, int tick) {
         if (d <= radius) objects.emplace_back(d, v);
     }
     std::sort(objects.begin(), objects.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<std::pair<zCVob*, bool>> selected;
+    LiveItems items;
+    for (const auto& entry : objects) {
+        auto* v = entry.second;
+        const bool seen = visible(v, fov);
+        if (!seen && !diagnostic) continue;
+        selected.emplace_back(v, seen);
+        if (seen && v->CastTo<oCItem>()) items.track(v);
+        if (int(selected.size()) >= limit) break;
+    }
+    // One local carrier pass per observation, skipped for an empty selection.
+    items.collect(vobs);
     std::ostringstream out;
     out.precision(9);
     out << std::boolalpha << "{\"tick\":" << tick << ",\"world\":" << text(ogame->GetGameWorld()->worldName)
@@ -271,10 +307,7 @@ Reply LiveWorld::observe(const Command& c, int tick) {
     const auto focus = c.name != "forward" || (focused && visible(focused, fov)) ? id(focused) : std::string{};
     out << "},\"focus\":" << (focus.empty() ? "null" : quote(focus)) << ",\"nearby\":[";
     int count = 0;
-    for (const auto& entry : objects) {
-        auto* v = entry.second;
-        const bool seen = visible(v, fov);
-        if (!seen && !diagnostic) continue;
+    for (const auto& [v, seen] : selected) {
         if (count++) out << ',';
         auto* npc = v->CastTo<oCNpc>();
         // Identify only targets present and visible in this scan.
@@ -288,8 +321,8 @@ Reply LiveWorld::observe(const Command& c, int tick) {
             }
         }
         const auto name = id(v);
-        describe(out, v, name, seen, enemy, known_.at(v).strike, attackSerial_, tick);
-        if (count >= limit) break;
+        describe(out, v, name, seen, enemy, known_.at(v).strike, attackSerial_, tick, fov,
+            c.name == "forward", &items, radius);
     }
     const auto blocked = [&](float angle) { return trace(pos, direction(angle) * 100.f).found; };
     out << "],\"blocked\":{\"forward\":" << blocked(0) << ",\"left\":" << blocked(-90)
@@ -312,6 +345,8 @@ Reply LiveWorld::entity(const Command& c, int tick) {
         if (player->IsDead() || player->IsUnconscious() || inDialogue() || player->inventory2.IsOpen() ||
             player->GetWeaponMode() != NPC_WEAPON_NONE || player->GetInteractMob())
             throw std::runtime_error("Hero is not free to interact");
+        if (auto* item = v->CastTo<oCItem>(); item && !inspectWorldItem(item).facts.available())
+            throw std::runtime_error("Item unavailable for pickup");
         if (player->GetFocusVob() != v) throw std::runtime_error("Target is not in focus");
         if (auto* lock = v->CastTo<oCMobLockable>(); lock && lock->locked)
             throw std::runtime_error("Object is locked");
@@ -333,7 +368,7 @@ Reply LiveWorld::entity(const Command& c, int tick) {
             }
         }
     }
-    describe(out, v, name, seen, enemy, known_.at(v).strike, attackSerial_, tick);
+    describe(out, v, name, seen, enemy, known_.at(v).strike, attackSerial_, tick, 360, false);
     return {out.str()};
 }
 
@@ -425,8 +460,10 @@ Reply LiveWorld::run(const Command& c, int tick) {
     if (c.name == "cursor" && !n) return liveInventoryCursor(tick);
     if (c.name == "loot" && !n) return lootView();
     if (c.name == "spell" && !n) return spellView(events);
-    if ((c.name == "localwp" || c.name == "graph") && n == 2) return waypointPage(c, tick);
-    if (c.name == "passage" && n == 5) return passage(c);
+    if (((c.name == "localwp" || c.name == "graph") && n == 2) ||
+        (c.name == "localwp" && n == 3)) return waypointPage(c, tick);
+    if (((c.name == "passage" || c.name == "corridor") && n == 5) ||
+        (c.name == "geometry" && n == 1) || (c.name == "arc" && n == 1)) return passage(c, tick);
     if (c.name == "barrier" && n == 1) return barrier(c.keys[0]);
     if (c.name == "replan" && n == 3) return waypoints(c);
     if (c.name == "access" && !n) {

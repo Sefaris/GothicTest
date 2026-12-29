@@ -9,6 +9,7 @@
 #include "LoadingCapture.hpp"
 #include "Protocol.hpp"
 #include "Playback.hpp"
+#include "PhysicalMouse.hpp"
 #include "VideoRecorder.hpp"
 #include "WorldView.hpp"
 #include <memory>
@@ -40,6 +41,9 @@ private:
     bool capture_ = true;
     bool visible_ = false;
     bool externalClock_ = false;
+    bool mouseAllowed_ = false;
+    PhysicalMouse physicalMouse_;
+    bool updateMouse(const std::string& op);
     LiveWorld liveWorld_;
     CommandCards cards_;
     std::chrono::steady_clock::time_point lastLiveFrame_{};

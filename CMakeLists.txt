@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.20 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.21 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -35,7 +35,9 @@ if(GOTHICTEST_BUILD_PLUGIN)
         src/Inspect.cpp src/Inspect.hpp src/AlphaStats.hpp src/GameEncoding.hpp
         src/LiveCombat.cpp src/LiveCombat.hpp src/AttackWindow.hpp
         src/LiveWorld.cpp src/LiveWorld.hpp src/LivePassage.cpp src/LiveHits.hpp src/LiveHits.cpp
-        src/CommandCards.hpp src/CommandCards.cpp
+        src/LiveItems.cpp src/LiveItems.hpp src/ItemPlacement.hpp src/WeaponState.hpp
+        src/PhysicalMouse.hpp src/LocalGeometry.hpp
+        src/CommandCards.hpp src/CommandCards.cpp src/CardQueue.hpp
         src/Waypoints.cpp src/Waypoints.hpp src/PathSearch.hpp
         src/LiveInteraction.cpp src/LiveInteraction.hpp
         src/LiveEvents.cpp src/LiveEvents.hpp src/DialogueTape.hpp src/PlayerActions.cpp
@@ -84,4 +86,16 @@ if(BUILD_TESTING)
         target_compile_options(GothicProtocolTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME GothicProtocol COMMAND GothicProtocolTests)
+    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue)
+        set(target Gothic${feature}Tests)
+        add_executable(${target} tests/${feature}Tests.cpp)
+        target_include_directories(${target} PRIVATE src)
+        target_compile_features(${target} PRIVATE cxx_std_17)
+        if(MSVC)
+            target_compile_options(${target} PRIVATE /W4 /WX /utf-8 /UNDEBUG)
+        else()
+            target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+        endif()
+        add_test(NAME Gothic${feature} COMMAND ${target})
+    endforeach()
 endif()

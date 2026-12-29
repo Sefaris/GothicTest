@@ -1,4 +1,6 @@
 #include "LiveWorld.hpp"
+#include "Waypoints.hpp"
+#include "LocalGeometry.hpp"
 #include "LiveCombat.hpp"
 #include "Dialogue.hpp"
 #include "Inspect.hpp"
@@ -72,7 +74,8 @@ Body body() {
         std::clamp(span.n[1], 150.f, 200.f), std::clamp(step, 25.f, 55.f)};
 }
 
-Contact probe(const zVEC3& origin, const zVEC3& front, float length, Body body, bool allowPrivate) {
+Contact probe(const zVEC3& origin, const zVEC3& front, float length, Body body, bool allowPrivate,
+              float* startFloor = nullptr, float* endFloor = nullptr) {
     auto* world = ogame->GetWorld();
     constexpr int solid = zTRACERAY_STAT_POLY | zTRACERAY_VOB_IGNORE_NO_CD_DYN;
     constexpr int ground = solid | zTRACERAY_VOB_IGNORE_CHARACTER;
@@ -80,6 +83,7 @@ Contact probe(const zVEC3& origin, const zVEC3& front, float length, Body body, 
     if (!world->TraceRayNearestHit(origin, zVEC3(0.f, -320.f, 0.f), player, ground))
         return {"cliff", nullptr, origin};
     const float floor = hit.foundIntersection.n[1];
+    if (startFloor) *startFloor = floor;
     const zVEC3 side(front.n[2], 0.f, -front.n[0]);
     const int segments = static_cast<int>(std::ceil(length / 32.f));
     const float stride = length / segments;
@@ -118,6 +122,7 @@ Contact probe(const zVEC3& origin, const zVEC3& front, float length, Body body, 
                 return {"slope", nullptr, point, along, rise};
             previousRise[j] = rise;
             if (!allowPrivate && !hit.foundVob && enteringPrivate(hit.foundPoly)) {
+                if (startFloor) return {"private", nullptr, point, along, rise};
                 std::ostringstream access;
                 access << std::boolalpha;
                 writeAccess(access, hit.foundPoly);
@@ -126,8 +131,19 @@ Contact probe(const zVEC3& origin, const zVEC3& front, float length, Body body, 
             bottom[j] = point.n[1];
         }
     }
+    if (endFloor) *endFloor = bottom[0];
     return {};
 }
+}
+
+bool localAnchor(const zVEC3& position) {
+    const auto origin = player->GetPositionWorld();
+    const auto d = position - origin;
+    const float length = std::hypot(d.n[0], d.n[2]);
+    if (!localGeometry::withinReach(length,d.n[1])) return false;
+    if (length <= 1.f) return true;
+    float floor = 0.f;
+    return !probe(origin, zVEC3(d.n[0]/length, 0.f, d.n[2]/length), length, body(), false, &floor).kind;
 }
 
 Reply LiveWorld::barrier(const std::string& name) {
@@ -157,12 +173,18 @@ Reply LiveWorld::barrier(const std::string& name) {
     return {out.str()};
 }
 
-Reply LiveWorld::passage(const Command& c) {
-    const auto dx = liveNumber(c.keys[0], -1000, 1000);
-    const auto dz = liveNumber(c.keys[1], -1000, 1000);
-    const float length = float(liveNumber(c.keys[2], 1, 1500));
-    const bool fan = liveNumber(c.keys[3], 0, 1) != 0;
-    const bool allowPrivate = liveNumber(c.keys[4], 0, 1) != 0;
+Reply LiveWorld::passage(const Command& c, int tick) {
+    const bool ring = c.name == "geometry";
+    const bool arc = c.name == "arc";
+    const bool local = c.name != "passage";
+    if (local && (!boundGeneration_ || boundGeneration_ != generation() || ogame->inLoadSaveGame))
+        throw std::runtime_error("Live geometry generation unavailable");
+    const auto dx = ring || arc ? 0 : liveNumber(c.keys[0], -1000, 1000);
+    const auto dz = ring || arc ? 0 : liveNumber(c.keys[1], -1000, 1000);
+    const float length = arc ? localGeometry::arcReach :
+        float(liveNumber(c.keys[ring ? 0 : 2], 1, local ? localGeometry::range : 1500));
+    const bool fan = !ring && !arc && liveNumber(c.keys[3], 0, 1) != 0;
+    const bool allowPrivate = !local && liveNumber(c.keys[4], 0, 1) != 0;
     const auto origin = player->GetPositionWorld();
     const auto aim = dx || dz ? zVEC3(float(dx), 0.f, float(dz)) : player->GetAtVectorWorld();
     const float heading = std::atan2(aim.n[0], aim.n[2]);
@@ -170,19 +192,53 @@ Reply LiveWorld::passage(const Command& c) {
     std::ostringstream out;
     out.precision(9);
     out << std::boolalpha << "{\"radius\":" << shape.radius << ",\"height\":" << shape.height
-        << ",\"step\":" << shape.step << ",\"directions\":[";
+        << ",\"step\":" << shape.step;
+    if (local) {
+        out << ",\"tick\":" << tick << ",\"world\":" << text(ogame->GetGameWorld()->worldName)
+            << ",\"stateGeneration\":" << boundGeneration_ << ",\"range\":" << length;
+    }
+    // Sample one bounded movement arc in the same engine tick. The bridge
+    // reports clearance only. Turning still requires the regular bound keys.
+    if (arc) {
+        float floor = 0.f;
+        const auto clear = localGeometry::arcClear(heading, liveNumber(c.keys[0], -500, 500), [&](float a) {
+            return !probe(origin, zVEC3(std::sin(a), 0.f, std::cos(a)), length, shape, false, &floor).kind;
+        });
+        return {out.str() + (clear ? ",\"clear\":true}" : ",\"clear\":false}")};
+    }
+    out << ",\"directions\":[";
+    if (ring) {
+        // Geometry only. End elevation is unknown on obstruction, with no
+        // identifiers, owners, actor classes or rooms behind the first hit.
+        for (int angle = 0; angle < 360; angle += 30) {
+            const float a = heading + angle * .01745329252f;
+            float start = NAN, end = NAN;
+            const auto o = probe(origin, zVEC3(std::sin(a), 0.f, std::cos(a)), length,
+                                 shape, false, &start, &end);
+            const auto kind = localGeometry::surface(o.kind, o.object != nullptr);
+            out << (angle ? "," : "") << "{\"angle\":" << angle
+                << ",\"floor\":" << (std::isfinite(start) ? std::to_string(start) : "null")
+                << ",\"endFloor\":" << (std::isfinite(end) ? std::to_string(end) : "null")
+                << ",\"obstacle\":" << (kind ? quote(kind) : "null")
+                << ",\"distance\":" << (kind ? (std::min)(o.distance, length) : length) << '}';
+        }
+        return {out.str() + "]}"};
+    }
     for (int angle : {0, 30, -30, 60, -60, 90, -90}) {
         if (angle && !fan) break;
         const float a = heading + angle * .01745329252f;
+        float floor = 0.f;
         const auto obstruction = probe(origin, zVEC3(std::sin(a), 0.f, std::cos(a)),
-            angle ? 145.f : length, shape, allowPrivate);
+            angle ? 145.f : length, shape, allowPrivate, local ? &floor : nullptr);
         out << (angle ? "," : "") << "{\"angle\":" << angle << ",\"obstacle\":";
         if (!obstruction.kind) out << "null";
         else {
             const auto& p = obstruction.pos;
             out << "{\"point\":[" << p.n[0] << ',' << p.n[1] << ',' << p.n[2]
                 << "],\"distance\":" << obstruction.distance << ",\"rise\":" << obstruction.difference << ',';
-            if (std::string(obstruction.kind) == "solid")
+            if (local)
+                out << "\"kind\":" << quote(obstruction.kind);
+            else if (std::string(obstruction.kind) == "solid")
                 describeBarrier(out, obstruction.object, id(obstruction.object));
             else out << "\"kind\":" << quote(obstruction.kind);
             if (!obstruction.access.empty()) out << ",\"access\":" << obstruction.access;

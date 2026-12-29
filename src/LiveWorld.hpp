@@ -45,7 +45,7 @@ private:
     void observeHits(int tick);
     Reply observe(const Command&, int tick);
     Reply entity(const Command&, int tick);
-    Reply passage(const Command&);
+    Reply passage(const Command&, int tick);
     Reply barrier(const std::string& id);
 };
 }

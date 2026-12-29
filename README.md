@@ -32,6 +32,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
+Use **GothicTest 0.1.21** with [runner 0.1.24](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.24) for [local geometry](docs/protocol.md#local-geometry-and-measured-turns), pickup checks, weapon state, navigation cards and optional physical mouse control. Restart Live after updating the bridge. The experimental movement controller requires `--fair-motor`.
+
 Use **GothicTest 0.1.20** with [runner 0.1.23](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.23) for [Live dialogue receipts](docs/protocol.md#live-discovery-dialogue-and-player-input). Check `dialogReceipts` after restarting Live. Request a fresh context after every load or world change.
 
 Use **GothicTest 0.1.19** with [runner 0.1.21](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.21) for [Live discovery and event history](docs/protocol.md#live-discovery-dialogue-and-player-input). Check `localWaypoints`, `dialogHistory`, `combatCursor`, `liveJournal`, `liveInventoryCursor` and `playerActions` after restarting Live. The runner keeps discovered maps and defaults to fair play. Choose `--assisted` for technical diagnostics. Existing test commands and protocol 1 remain available.

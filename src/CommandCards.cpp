@@ -30,16 +30,15 @@ private:
 };
 }
 void CommandCards::push(const std::string& label) {
-    if (cards_.size() == 4) cards_.pop_front();
-    cards_.push_back({label, ++counter_, Clock::now()});
+    queue_.push(label, CardQueue::Clock::now());
 }
 
 std::vector<std::unique_ptr<zCView>> CommandCards::views() {
     std::vector<std::unique_ptr<zCView>> items;
-    if (cards_.empty() || !screen || !screen->GetFont()) return items;
-    const auto now = Clock::now();
-    const auto age = [&](const Card& c) { return std::chrono::duration<float>(now - c.start).count(); };
-    while (!cards_.empty() && age(cards_.front()) >= 3.2f) cards_.pop_front();
+    const auto now = CardQueue::Clock::now();
+    const auto& cards = queue_.visible(now);
+    if (cards.empty() || !screen || !screen->GetFont()) return items;
+    const auto age = [&](const CardQueue::Card& c) { return std::chrono::duration<float>(now - c.start).count(); };
     auto* font = screen->GetFont();
     const int h = font->GetFontY();
     if (h < 1 || screen->psizex < 200) return items;
@@ -48,8 +47,8 @@ std::vector<std::unique_ptr<zCView>> CommandCards::views() {
     const int badge = font->GetFontX(zSTRING("00")) + pad * 2;
     const int limit = screen->psizex * 46 / 100 - badge - 3 * pad;
     int y = screen->psizey * 17 / 100;
-    for (const auto& c : cards_) {
-        const float t = age(c);
+    for (const auto& c : cards) {
+        const float t = c.navigation ? (std::min)(age(c), 1.f) : age(c);
         float k = (std::min)({1.f, t / .14f, (3.2f - t) / .4f});
         k = k * k * (3.f - 2.f * k);
         const auto opacity = static_cast<unsigned char>(255 * k);

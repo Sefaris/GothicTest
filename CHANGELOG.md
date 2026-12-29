@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.21](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.21) — 2026-12-29
+
+Use [runner 0.1.24](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.24) for the new Live commands. One x86 DLL still supports Gothic I Classic and Gothic II Night of the Raven on protocol 1.
+
+- Probe the floor, drop and clearance in 12 local directions. Check a short corridor or turning arc before moving on an observed route.
+- Distinguish loose world items from items in hands, equipment, storage and animation attachments. Recheck availability and focus before pickup.
+- Report drawn and equipped weapons together, even when drawing a weapon empties its equipment slot.
+- Keep a single navigation card through corrections. A headed Live session can explicitly opt into physical mouse handoff and suspends it on focus loss.
+
 ## [0.1.20](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.20) — 2026-12-29
 
 Use [runner 0.1.23](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.23) for [Live dialogue receipts](docs/protocol.md#live-discovery-dialogue-and-player-input). Restart Live after replacing the DLL. Existing protocol 1 commands remain available.

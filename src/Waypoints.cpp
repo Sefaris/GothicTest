@@ -143,6 +143,28 @@ Reply plan(zCWaypoint* end) {
 }
 
 namespace {
+// Optional hints are the rounded positions of at most three already seen
+// waypoints. No global WayNet index, radius override or requested script name.
+std::vector<zVEC3> knownAnchors(const std::string& arg) {
+    std::vector<zVEC3> result;
+    if (arg == "-") return result;
+    std::istringstream input(arg);
+    std::string triple;
+    while (std::getline(input, triple, ';')) {
+        if (result.size() >= 3) throw std::invalid_argument("Too many local waypoint hints");
+        std::istringstream fields(triple);
+        std::string value;
+        zVEC3 p;
+        for (int i = 0; i < 3; ++i) {
+            if (!std::getline(fields, value, ',')) throw std::invalid_argument("Invalid waypoint hint");
+            p.n[i] = float(liveNumber(value, -1000000, 1000000));
+        }
+        if (std::getline(fields, value, ',')) throw std::invalid_argument("Invalid waypoint hint");
+        result.push_back(p);
+    }
+    return result;
+}
+
 bool clearLine(const zVEC3& start, const zVEC3& end) {
     return !ogame->GetWorld()->TraceRayNearestHit(start, end - start, player,
         zTRACERAY_STAT_POLY | zTRACERAY_VOB_IGNORE_NO_CD_DYN);
@@ -167,6 +189,10 @@ bool localPoint(zCWaypoint* wp, int radius, int fov) {
 
 Reply waypointPage(const Command& command, int tick) {
     const bool local = command.name == "localwp";
+    const bool adjacent = local && command.keys.size() == 3;
+    const auto hints = adjacent ? knownAnchors(command.keys[2]) : std::vector<zVEC3>{};
+    if (adjacent && (!LiveWorld::generation() || ogame->inLoadSaveGame))
+        throw std::runtime_error("Live geometry generation unavailable");
     const auto first = local ? 0 : liveNumber(command.keys[0], 0, 10000000);
     const auto limit = local ? 128 : liveNumber(command.keys[1], 1, 100);
     const auto radius = local ? liveNumber(command.keys[0], 1, 1500) : 1500;
@@ -174,10 +200,20 @@ Reply waypointPage(const Command& command, int tick) {
     const auto here = player->GetPositionWorld();
     std::vector<zCWaypoint*> points;
     std::unordered_set<zCWaypoint*> visible;
+    std::unordered_set<zCWaypoint*> rechecked;
     for (auto it = net()->wplist.next; it; it = it->next) {
         auto* wp = it->data;
         if (!wp || !wp->GetName().Length()) continue;
-        if (local && !localPoint(wp, radius, fov)) continue;
+        if (local && !localPoint(wp, radius, fov)) {
+            if (hints.empty()) continue;
+            const auto p = wp->GetPositionWorld();
+            if (distance(p, here) > 350.f || !std::any_of(hints.begin(), hints.end(),
+                [&](const zVEC3& h) { return distance(h,p) < 1.f; })) continue;
+            // Only reuse a previously observed anchor within reach, with
+            // current line of sight, footing and unobstructed approach.
+            if (!localPoint(wp, radius, 360) || !localAnchor(p)) continue;
+            rechecked.insert(wp);
+        }
         points.push_back(wp);
     }
     if (local) {
@@ -190,17 +226,20 @@ Reply waypointPage(const Command& command, int tick) {
     const int end = (std::min)(int(points.size()), first + limit);
     std::ostringstream out;
     out.precision(9);
-    out << std::boolalpha << "{\"world\":" << text(ogame->GetGameWorld()->worldName)
-        << ",\"tick\":" << tick << ",\"next\":" << (end < int(points.size()) ? std::to_string(end) : "null")
+    out << std::boolalpha << "{\"world\":" << text(ogame->GetGameWorld()->worldName);
+    if (adjacent) out << ",\"stateGeneration\":" << LiveWorld::generation();
+    out << ",\"tick\":" << tick << ",\"next\":" << (end < int(points.size()) ? std::to_string(end) : "null")
         << ",\"points\":[";
     for (int i = first; i < end; ++i) {
         auto* wp = points[i];
         const auto p = wp->GetPositionWorld();
-        const bool seen = local || localPoint(wp, radius, fov);
+        const bool seen = local ? !rechecked.count(wp) : localPoint(wp, radius, fov);
         out << (i == first ? "" : ",") << "{\"name\":" << text(wp->GetName())
             << ",\"pos\":[" << p.n[0] << ',' << p.n[1] << ',' << p.n[2]
-            << "],\"visible\":" << seen << ",\"visited\":" << (seen && distance(here,p) <= 100)
-            << ",\"technical\":" << !seen << ",\"connections\":[";
+            << "],\"visible\":" << seen << ",\"visited\":" << (seen && distance(here,p) <= 100);
+        if (adjacent)
+            out << ",\"anchor\":" << (!seen || (i < 12 && localAnchor(p)));
+        out << ",\"technical\":" << (!local && !seen) << ",\"connections\":[";
         bool comma = false;
         for (auto it = wp->wayList.next; it; it = it->next) {
             auto* edge = it->data;

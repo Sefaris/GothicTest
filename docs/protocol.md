@@ -46,6 +46,8 @@ These additive protocol 1 capabilities apply to Live sessions. The runner enforc
 
 ### Live world observations
 
+GothicTest 0.1.21 adds per-object item placement. `placement` can be `ground`, `held`, `equipped`, `attached`, `container` or `unknown`. Ground includes independent items on surfaces such as tables. Read `held`, `attached`, `ground`, `available` and the current action list from the same observation. A previous offer expires when the object changes hands. The runner keeps ownership markers out of fair responses.
+
 The protocol 1 greeting advertises `"perception":true` in 0.1.14. Only a loaded Live game accepts `sense` requests. Use runner 0.1.17 or newer. These requests never advance the clock. The runner serializes them with input and frame commands and implements subscriptions, status and cancellation outside the engine.
 
 | Bridge request | Response |
@@ -227,6 +229,7 @@ With F2 closed, `text HEX` sends printable UTF-8 editor text, one scalar per tic
 - `camera X Y Z TX TY TZ FOV` overrides the gameplay view during rendering. The last three coordinates describe a target with a different X or Z. Horizontal FOV is in degrees from 15 through 110. Use `camera reset` to release it.
 - `hud hide` and `hud show` control suppression of the native status display. Camera and HUD commands advance one tick and their effects reset on a world load.
 - Hero and NPC snapshots include `head`, `faceTex`, `bodyTex` and `hitChance`. Gothic II returns all five native values including index zero. Gothic I returns an empty array. Each active animation reports a boolean `isFadingOut`.
+- The optional `hero.weaponState` uses the native weapon mode and both hands in one sample. `mode` is `sheathed`, `fist`, `melee`, `ranged`, `spell` or `unknown`. `drawn` is the single hand item matching a melee or ranged mode, otherwise null. `equippedMelee` and `equippedRanged` use the native equipment slots, falling back to that confirmed item if the corresponding slot is empty. The existing `melee`, `ranged`, hand fields and numeric `weaponMode` keep their previous semantics.
 
 ### Video recording
 
@@ -289,3 +292,18 @@ The snapshot contains world time, the hero, focus, HUD text, dialogue and mercha
 - On the hero, `leftHand` and `rightHand` report the current hand items. `weaponMode` is the numeric result of `GetWeaponMode()`. `ranged` reads the equipped ranged weapon and falls back to a held ranged item in bow or crossbow mode. The existing `melee` field still reads the engine equipment slot, which can be empty during combat.
 
 The public TypeScript API provides typed locators for these fields. For raw integrations consult [Protocol.cpp](../src/Protocol.cpp), [Channel.cpp](../src/Channel.cpp), [Inspect.cpp](../src/Inspect.cpp) and [Trade.cpp](../src/Trade.cpp).
+
+### Local geometry and measured turns
+
+`localGeometry` requires the Live clock and generation hooks. The owner uses these read-only protocol 1 requests only with `--fair-motor`. It checks `world`, `stateGeneration` and `tick` before accepting samples. These operations never face, move or teleport the actor.
+
+- `sense localwp RADIUS FOV HINTS` keeps the forward query and adds a bounded recheck. `HINTS` is `-` or up to three previously observed integer `X,Y,Z` triples separated by semicolons. Within 350 cm, an already learned endpoint outside the cone can reconnect only after current line of sight, footing and local approach checks. It is returned as `visible:false`. The owner rejects any such row not matching a requested, known alias. The optional `anchor` marks a measured nearby starting point. Connections still require an actual WayNet edge between sampled endpoints and a clear line. No jumping or chasm edges are added. The original two-argument query is unchanged.
+- `sense geometry CM` returns 12 hero-relative directions from 0 to 330 degrees with floor, end elevation and first obstruction. Range is 1–350 cm. An obstructed direction has no end elevation. All entities and restricted space appear as generic solids.
+- `sense corridor DX DZ CM FAN 0` uses three body lanes and checks ground, walls and elevation. The principal direction is capped at 350 cm. The optional legacy side fan probes 145 cm. Obstacle identities, room names and lock details are omitted.
+- `sense arc MILLIRADIANS` accepts −500 to 500. Seven three-lane probes sample a 135 cm movement arc through the requested angle and a 0.1 radian margin. The reply returns `clear` without exposing contacts. This samples discrete paths, so actual motion and interrupts must still be checked after each pulse.
+
+### Optional mouse ownership and navigation cards
+
+The launcher explicitly opts in through `GOTHIC_TEST_PHYSICAL_MOUSE=1`. Only a headed Live session with input available advertises `physicalMouse`. A single `sense physicalmouse on|off|status` returns `physicalMouseActive`. Enabling requires the foreground, a connected device, a loaded world and no held synthetic input. Frames check foreground and device status. A lost foreground disables the mouse with no automatic re-enable. `releasekeys`, world loads and teardown release ownership. The original process-local prohibition on cursor grabs and warps stays in force. No calls to `play` or desktop focus APIs are required.
+
+With `navigationCards` the existing `commandcard` accepts reserved labels starting with `@nav ` and `@end `. They start and finish a single numbered navigation card. Other cards retain the original timeout. A completed navigation card expires normally. UI views remain scoped to one render.

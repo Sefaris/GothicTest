@@ -95,6 +95,10 @@ std::optional<int> Session::runStatus(zCMenu& menu) {
 Reply Session::modalState() {
     const bool log = status_ && status_->GetName() == "MENU_LOG";
     auto reply = inspect({Action::State}, frame_, alpha_, status_ && !log);
+    if (mouseAllowed_) {
+        reply.json.pop_back();
+        reply.json += physicalMouse_.requested() ? ",\"physicalMouseActive\":true}" : ",\"physicalMouseActive\":false}";
+    }
     if (externalClock_ && LiveWorld::generation()) {
         liveWorld_.bind();
         reply.json.pop_back();
@@ -136,6 +140,11 @@ void Session::statusLoop(zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int fram
         try {
             auto command = parse(line);
             switch (command.action) {
+            case Action::Live:
+                if (command.name != "physicalmouse" || command.keys.size() != 1 || command.keys.front() == "on")
+                    throw std::runtime_error("Close the character screen first");
+                reply = run(command);
+                break;
             case Action::Quit: case Action::Play: case Action::Load: case Action::NewGame:
                 // A world change must wait until the game has destroyed the screen.
                 deferred_ = std::move(command);

@@ -3,6 +3,7 @@
 #include "DxCapture.hpp"
 #include "Dialogue.hpp"
 #include "Trade.hpp"
+#include "WeaponState.hpp"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -225,14 +226,23 @@ void stats(std::ostream& out, oCNpc* npc) {
         auto* left = asItem(player->GetLeftHand());
         auto* right = asItem(player->GetRightHand());
         const int mode = player->GetWeaponMode();
+        static_assert(NPC_WEAPON_NONE == 0 && NPC_WEAPON_FIST == 1 && NPC_WEAPON_DAG == 2 &&
+            NPC_WEAPON_1HS == 3 && NPC_WEAPON_2HS == 4 && NPC_WEAPON_BOW == 5 &&
+            NPC_WEAPON_CBOW == 6 && NPC_WEAPON_MAG == 7, "Unsupported weapon modes");
+        auto* melee = player->GetEquippedMeleeWeapon();
         auto* ranged = player->GetEquippedRangedWeapon();
+        const auto weapons = weaponState(melee, ranged, left, right, mode, ITM_CAT_NF, ITM_CAT_FF);
         // Drawing a bow or crossbow leaves its equipment slot empty.
         if (!ranged && (mode == NPC_WEAPON_BOW || mode == NPC_WEAPON_CBOW)) {
             if (left && (left->mainflag & ITM_CAT_FF)) ranged = left;
             else if (right && (right->mainflag & ITM_CAT_FF)) ranged = right;
         }
-        out << ",\"melee\":" << itemName(player->GetEquippedMeleeWeapon())
+        out << ",\"melee\":" << itemName(melee)
             << ",\"ranged\":" << itemName(ranged)
+            << ",\"weaponState\":{\"mode\":\"" << weapons.mode << "\""
+            << ",\"equippedMelee\":" << itemName(weapons.melee)
+            << ",\"equippedRanged\":" << itemName(weapons.ranged)
+            << ",\"drawn\":" << itemName(weapons.drawn) << "}"
             << ",\"leftHand\":" << itemName(left)
             << ",\"rightHand\":" << itemName(right)
             << ",\"weaponMode\":" << mode

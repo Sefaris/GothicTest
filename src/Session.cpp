@@ -65,7 +65,22 @@ struct TestViews {
 }
 
 Session::Session(CGameManager& manager, Channel& channel) : manager_(manager), channel_(channel) {}
-Session::~Session() = default;
+Session::~Session() {
+    if (physicalMouse_.requested() && zinput) zinput->SetDeviceEnabled(zINPUT_MOUSE, 0);
+}
+
+bool Session::updateMouse(const std::string& op) {
+    if (!mouseAllowed_ || !zinput) throw std::runtime_error("Physical mouse not available");
+    const bool allowed = hWndApp && GetForegroundWindow() == hWndApp &&
+        IsWindowVisible(hWndApp) && !IsIconic(hWndApp) && loaded_ && ogame && player &&
+        !ogame->inLoadSaveGame && !manager_.exitGame && !status_ && held_.empty() &&
+        zinput->GetDeviceConnected(zINPUT_MOUSE);
+    auto set = [](bool on) { zinput->SetDeviceEnabled(zINPUT_MOUSE, on ? 1 : 0); };
+    auto enabled = [] { return zinput->GetDeviceEnabled(zINPUT_MOUSE) != 0; };
+    if (op == "status") return physicalMouse_.poll(allowed, set, enabled);
+    if (op != "on" && op != "off") throw std::invalid_argument("Expected physicalmouse on|off|status");
+    return physicalMouse_.change(op == "on", allowed, set, enabled);
+}
 
 bool Session::serve() {
     TestViews views;
@@ -97,9 +112,14 @@ bool Session::serve() {
     if (capture_ || dx11_) initDxCapture();
     char clock[2]{};
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
+    char mouse[2]{};
+    mouseAllowed_ = externalClock_ && visible_ && zinput &&
+        GetEnvironmentVariableA("GOTHIC_TEST_PHYSICAL_MOUSE", mouse, 2) == 1 && mouse[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true" : "") +
+        ",\"navigationCards\":true" +
+        (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
+        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
@@ -116,6 +136,7 @@ bool Session::serve() {
                 return false;
             }
             if (command.action == Action::Play) {
+                if (physicalMouse_.requested()) updateMouse("off");
                 if (!visible_ || !loaded_ || !ogame || !player)
                     throw std::runtime_error("Play requires a loaded game window");
                 held_.clear();
@@ -166,6 +187,7 @@ void Session::advance(int count) {
     }
     for (int i = 0; i < renders; ++i) {
         if (live && !pumpMessages()) manager_.exitGame = 1;
+        if (physicalMouse_.requested()) updateMouse("status");
         if (!ogame || !player || !ogame->GetGameWorld() || manager_.exitGame)
             throw std::runtime_error("Session lost");
         if (!status_ && loaded_ && ogame->IsOnPause()) ogame->Unpause();
@@ -285,6 +307,17 @@ void Session::save(int slot) {
 }
 
 Reply Session::run(const Command& command) {
+    if (command.action == Action::Live && command.name == "physicalmouse" && command.keys.size() == 1) {
+        const bool active = updateMouse(command.keys.front());
+        return {std::string("{\"physicalMouseActive\":") + (active ? "true}" : "false}")};
+    }
+    if (physicalMouse_.requested()) {
+        if (command.action == Action::ReleaseKeys || command.action == Action::Load || command.action == Action::NewGame)
+            updateMouse("off");
+        else if (command.action == Action::Key || command.action == Action::KeyDown || command.action == Action::KeyUp ||
+                 command.action == Action::MouseMove || command.action == Action::MouseWheel)
+            throw std::runtime_error("Release physical mouse before synthetic input");
+    }
     if (command.action == Action::StartVideo) {
         if (video_) throw std::runtime_error("Video recording already active");
         if (command.audio && !soundEnabled_) throw std::runtime_error("Game audio requires --headed or --headless-audio");
