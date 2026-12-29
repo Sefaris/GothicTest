@@ -2,6 +2,7 @@
 #include "Dialogue.hpp"
 #include "Inspect.hpp"
 #include "LiveStory.hpp"
+#include "LiveWorld.hpp"
 #include "WorldActions.hpp"
 #include <algorithm>
 #include <sstream>
@@ -43,12 +44,38 @@ bool equipment(oCItem* item) {
     return item->mainflag == ITM_CAT_NF || item->mainflag == ITM_CAT_FF ||
         item->mainflag == ITM_CAT_ARMOR || item->mainflag == ITM_CAT_MAGIC;
 }
+
+// Observe changes between owner reads, even if the original menu returns.
+// Only inspect the current view and existing records. Never evaluate scripts.
+std::string menuSignature(std::vector<std::string>* labels = nullptr) {
+    auto& d = oCInformationManager::GetInformationManager();
+    auto& lines = d.DlgChoice->ListTextLines;
+    if (d.DlgChoice->Choices > lines.GetNum()) return {};
+    std::string signature = std::to_string(int(d.Mode)) + ":";
+    if (d.Info) {
+        signature += text(d.Info->name);
+        if (d.Mode == oCInformationManager::INFO_MGR_MODE_CHOICE) {
+            for (auto node = d.Info->listChoices.next; node; node = node->next) {
+                if (node->data) signature += text(node->data->Text) + ":" + std::to_string(node->data->Function);
+            }
+        }
+    }
+    signature += "|";
+    for (int i = 0; i < d.DlgChoice->Choices; ++i) {
+        if (!lines[i]) return {};
+        const auto label = text(lines[i]->Text, true);
+        signature += label;
+        if (labels) labels->push_back(label);
+    }
+    return signature;
+}
 }
 
 void LiveInteraction::frame() {
     if (!inDialogue()) return reset();
     const bool waiting = selecting();
-    if (!waiting) previousChoices_.clear();
+    if (!waiting || (!previousChoices_.empty() && menuSignature() != previousChoices_))
+        previousChoices_.clear();
     // On the first frame of an output unit the view still holds the previous
     // actor's text. Compare identities only, never retain a live engine object.
     auto* unit = waiting ? nullptr : outputUnit(oCInformationManager::GetInformationManager().Npc);
@@ -57,7 +84,7 @@ void LiveInteraction::frame() {
     lastUnit_ = unit;
 }
 
-Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice) {
+Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice, unsigned requiredGeneration) {
     if (!inDialogue()) {
         reset();
         if (!choice.empty()) throw std::runtime_error("No active dialogue");
@@ -65,48 +92,35 @@ Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice)
     }
     auto& d = oCInformationManager::GetInformationManager();
     const bool waiting = selecting();
-    auto* speaker = waiting ? nullptr : outputUnit(d.Npc) ? d.Npc : outputUnit(player) ? player : nullptr;
     const auto phase = d.Mode == oCInformationManager::INFO_MGR_MODE_TRADE ? "trade" :
         waiting ? "choice" : d.IsWaitingForEnd ? "ending" : "speech";
     std::ostringstream out;
-    out << "{\"npc\":" << npc << ",\"name\":" << (d.Npc ? text(d.Npc->GetName(0), true) : "null")
-        << ",\"instance\":" << (d.Npc ? text(d.Npc->GetInstanceName()) : "null")
-        << ",\"phase\":" << quote(phase) << ",\"line\":" << (speaker && subtitleReady_ ? subtitle(speaker) : "null")
-        << ",\"speaker\":" << (speaker ? text(speaker->GetInstanceName()) : "null")
-        << std::boolalpha << ",\"voiceActive\":{\"npc\":" << bool(d.Npc && d.Npc->IsVoiceActive())
-        << ",\"hero\":" << bool(player->IsVoiceActive()) << '}'
-        << ",\"info\":" << (d.Info ? text(d.Info->name) : "null")
-        << ",\"information\":" << (d.Info ? scriptName(d.Info->pd.information) : "null")
-        << ",\"condition\":" << (d.Info ? scriptName(d.Info->pd.conditions) : "null")
-        << ",\"options\":[";
+    out << "{\"npc\":" << npc << ",\"name\":" << (d.Npc ? text(d.Npc->GetName(0), true) : "null");
+    if (!requiredGeneration) {
+        auto* speaker = waiting ? nullptr : outputUnit(d.Npc) ? d.Npc : outputUnit(player) ? player : nullptr;
+        out << ",\"instance\":" << (d.Npc ? text(d.Npc->GetInstanceName()) : "null")
+            << ",\"line\":" << (speaker && subtitleReady_ ? subtitle(speaker) : "null")
+            << ",\"speaker\":" << (speaker ? text(speaker->GetInstanceName()) : "null")
+            << std::boolalpha << ",\"voiceActive\":{\"npc\":" << bool(d.Npc && d.Npc->IsVoiceActive())
+            << ",\"hero\":" << bool(player->IsVoiceActive()) << '}'
+            << ",\"info\":" << (d.Info ? text(d.Info->name) : "null")
+            << ",\"information\":" << (d.Info ? scriptName(d.Info->pd.information) : "null")
+            << ",\"condition\":" << (d.Info ? scriptName(d.Info->pd.conditions) : "null");
+    }
+    out << ",\"phase\":" << quote(phase) << ",\"options\":[";
     std::vector<std::string> labels;
-    std::string signature = npc + ":" + std::to_string(int(d.Mode));
-    if (waiting && d.Info) {
-        signature += text(d.Info->name);
-        if (d.Mode == oCInformationManager::INFO_MGR_MODE_CHOICE) {
-            for (auto node = d.Info->listChoices.next; node; node = node->next) {
-                if (node->data) signature += text(node->data->Text) + ":" + std::to_string(node->data->Function);
-            }
-        }
-    }
-    if (waiting) {
-        auto& lines = d.DlgChoice->ListTextLines;
-        if (d.DlgChoice->Choices > lines.GetNum()) throw std::runtime_error("Dialogue is changing");
-        for (int i = 0; i < d.DlgChoice->Choices; ++i) {
-            if (!lines[i]) throw std::runtime_error("Dialogue option unavailable");
-            labels.push_back(text(lines[i]->Text, true));
-            signature += labels.back();
-        }
-    }
-    if (!waiting) previousChoices_.clear();
-    else if (signature != previousChoices_) {
+    const auto signature = waiting ? menuSignature(&labels) : std::string{};
+    if (!waiting || signature.empty()) previousChoices_.clear();
+    if (waiting && signature.empty()) throw std::runtime_error("Dialogue is changing");
+    if (waiting && (npc != previousNpc_ || signature != previousChoices_)) {
         ++generation_;
+        previousNpc_ = npc;
         previousChoices_ = signature;
     }
     // The choice view stores text, not the C_INFO index. Accept only unique
     // matches for this NPC in the raw game encoding. Never evaluate conditions.
     std::unordered_map<std::string, oCInfo*> topics;
-    if (waiting && d.Npc && d.Mode == oCInformationManager::INFO_MGR_MODE_INFO) {
+    if (!requiredGeneration && waiting && d.Npc && d.Mode == oCInformationManager::INFO_MGR_MODE_INFO) {
         const auto instance = d.Npc->GetInstance();
         if (auto* manager = ogame->GetInfoManager()) {
             for (auto node = manager->infoList.next; node; node = node->next) {
@@ -119,10 +133,14 @@ Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice)
     }
     for (size_t i = 0; i < labels.size(); ++i) {
         const auto id = "choice:" + std::to_string(generation_) + ":" + std::to_string(i + 1);
+        if (requiredGeneration && choice != id) {
+            out << (i ? "," : "") << "{\"id\":" << quote(id) << ",\"label\":" << labels[i] << '}';
+            continue;
+        }
         const std::string raw = d.DlgChoice->ListTextLines[int(i)]->Text.ToChar();
         std::string info = "null";
         std::string script = "null";
-        if (d.Mode == oCInformationManager::INFO_MGR_MODE_CHOICE && d.Info) {
+        if (!requiredGeneration && d.Mode == oCInformationManager::INFO_MGR_MODE_CHOICE && d.Info) {
             info = text(d.Info->name);
             bool matched = false;
             for (auto node = d.Info->listChoices.next; node; node = node->next) {
@@ -139,8 +157,18 @@ Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice)
             const auto selected = "{\"npc\":" + npc + ",\"id\":" + quote(id) +
                 ",\"label\":" + labels[i] + ",\"script\":" + script +
                 ",\"info\":" + info + "}";
-            d.DlgChoice->Select(int(i));
-            d.DlgChoice->HandleEvent(KEY_RETURN);
+            auto* view = d.DlgChoice;
+            auto* partner = d.Npc;
+            view->Select(int(i));
+            if (requiredGeneration && (requiredGeneration != LiveWorld::generation() || !selecting() ||
+                d.DlgChoice != view || d.Npc != partner || view->ChoiceSelected != int(i) ||
+                menuSignature() != signature))
+                throw std::runtime_error("Dialogue selection changed");
+            const int handled = view->HandleEvent(KEY_RETURN);
+            if (requiredGeneration && !handled) {
+                reset();
+                throw std::runtime_error("Dialogue Enter unconfirmed");
+            }
             lastPartner_ = npc;
             lastChoice_ = selected;
             reset();

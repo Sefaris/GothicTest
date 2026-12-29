@@ -9,6 +9,7 @@ class DialogueTape {
     unsigned sequence_ = 0;
     std::deque<std::pair<unsigned,std::string>> entries_;
 public:
+    unsigned cursor() const { return sequence_; }
     void append(int tick, unsigned conversation, const std::string& fields) {
         const auto id = ++sequence_;
         entries_.emplace_back(id, "{\"seq\":" + std::to_string(id) + ",\"tick\":" +

@@ -99,6 +99,7 @@ bool Session::serve() {
     externalClock_ = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", clock, 2) == 1 && clock[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
+        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
@@ -203,6 +204,7 @@ void Session::load(int slot) {
         if (!entry->DoesSavegameExist()) throw std::invalid_argument("Empty save slot");
         playTime = entry->m_PlayTimeSeconds;
     }
+    if (externalClock_) LiveWorld::invalidate();
     loaded_ = false;
     view_ = {};
     alpha_ = {};
@@ -322,6 +324,9 @@ Reply Session::run(const Command& command) {
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::State:
+        if (externalClock_) return modalState();
+        return inspect(command, frame_, alpha_, status_ != nullptr);
     case Action::CommandCard:
         if (!externalClock_) throw std::runtime_error("Live session required");
         cards_.push(command.name);

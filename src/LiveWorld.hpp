@@ -4,6 +4,7 @@
 #include "LiveInteraction.hpp"
 #include "LiveHits.hpp"
 #include "LiveEvents.hpp"
+#include "LiveGeneration.hpp"
 #include "LiveStory.hpp"
 #include "Protocol.hpp"
 #include <unordered_map>
@@ -15,6 +16,9 @@ int liveNumber(const std::string& value, int min, int max);
 class LiveWorld {
 public:
     LiveEvents events;
+    static bool enableGeneration();
+    static void invalidate();
+    static unsigned generation();
     void reset();
     void bind();
     void frame(int tick);
@@ -29,6 +33,9 @@ private:
     unsigned lastId_ = 0;
     GT_API::zCWorld* world_ = nullptr;
     std::string worldName_;
+    unsigned boundGeneration_ = 0;
+    DialogueGuard guard_;
+    std::string context(int tick);
     friend struct LiveHits::Scope;
     LiveHits hits_;
     LiveInteraction interaction_;

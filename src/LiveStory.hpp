@@ -11,7 +11,7 @@ class LiveJournal {
     unsigned serial_ = 0;
 public:
     void reset() { topics_.clear(); }
-    Reply read(const std::string& query);
+    Reply read(const std::string& query, bool full = false);
 };
 
 Reply readFlags(const std::string& names);

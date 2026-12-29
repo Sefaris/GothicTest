@@ -94,7 +94,7 @@ Reply readInfos(oCNpc* npc) {
     return {out.str()};
 }
 
-Reply LiveJournal::read(const std::string& query) {
+Reply LiveJournal::read(const std::string& query, bool full) {
     const bool active = query.empty();
     const bool list = active || query == "all";
     const bool byId = query.rfind("quest:", 0) == 0;
@@ -129,7 +129,7 @@ Reply LiveJournal::read(const std::string& query) {
             << ",\"section\":" << quote(note ? "note" : "mission")
             << ",\"status\":" << quote(journalStatus(topic->m_enuStatus))
             << ",\"latest\":" << (entry && entry->data ? text(entry->data->m_strDescription, true) : "null");
-        if (!list) {
+        if (!list || full) {
             out << ",\"entries\":[";
             bool comma = false;
             for (; entry; entry = entry->next) {

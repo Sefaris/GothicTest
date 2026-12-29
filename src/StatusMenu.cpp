@@ -95,6 +95,11 @@ std::optional<int> Session::runStatus(zCMenu& menu) {
 Reply Session::modalState() {
     const bool log = status_ && status_->GetName() == "MENU_LOG";
     auto reply = inspect({Action::State}, frame_, alpha_, status_ && !log);
+    if (externalClock_ && LiveWorld::generation()) {
+        liveWorld_.bind();
+        reply.json.pop_back();
+        reply.json += ",\"stateGeneration\":" + std::to_string(LiveWorld::generation()) + "}";
+    }
     if (log && zCMenu::GetActive() == status_) {
         const auto view = inspectMenu(static_cast<oCMenu_Log*>(status_), journalFocus_);
         reply.json.pop_back();

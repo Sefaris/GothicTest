@@ -4,6 +4,7 @@
 namespace gothicTest::GT_VARIANT {
 class LiveInteraction {
     std::string previousChoices_;
+    std::string previousNpc_;
     std::string lastChoice_ = "null";
     std::string lastPartner_;
     unsigned generation_ = 0;
@@ -21,7 +22,7 @@ public:
         subtitleReady_ = false;
     }
     void frame();
-    Reply dialog(const std::string& npc, const std::string& choice = {});
+    Reply dialog(const std::string& npc, const std::string& choice = {}, unsigned requiredGeneration = 0);
     Reply skip();
 };
 Reply liveInventory(const Command& command);

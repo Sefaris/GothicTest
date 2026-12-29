@@ -25,6 +25,12 @@ Runner 0.1.16 sets `GOTHIC_TEST_LIVE=1` for live launches only. The client targe
 
 ### Live discovery, dialogue and player input
 
+The `dialogReceipts` capability in GothicTest 0.1.20 requires the Live clock and the native world lifecycle hooks. `stateGeneration` is a session-local monotonic invalidation token. A load can advance it more than once. Compare equality within one session and discard bindings on any change. Never derive it from a world name, pointer, frame number or save slot.
+
+- `sense context` returns the current world, generation, tick, dialogue conversation and history cursor, visible menu, trading balance and complete journal with entries in one engine request. An unavailable balance is null. Gothic I has no matching currency getter in this SDK. Gothic II uses the inventory label and quantity of the engine trading item only when the inventory is already materialized. The read never unpacks items.
+- The owner re-reads this context immediately before a bound choice. `sense choose CHOICE GENERATION RECEIPT_UUID` consumes the last sample, compares the full view again on the engine thread and checks the selected row before Enter. Only the owner supplies the UUID. A correlated choice event carries `receiptId`. The response contains that ID, the event sequence, conversation and generation. Interrupted or unconfirmed input requires reassessment. Never retry Enter on a transport error.
+- Legacy `sense choose CHOICE` and history pagination remain available. A receipt records an input handled by the view. Inventory, quest, script and payment outcomes require separate evidence.
+
 These additive protocol 1 capabilities apply to Live sessions. The runner enforces fair versus assisted policy. Treat direct DLL access as a trusted test interface. Keep memory of learned graphs, actor sightings, routes, mod resources and high-level decisions in the client.
 
 - `localWaypoints` enables `sense localwp RADIUS FOV` (maximum 1500 and 120°), assisted `sense graph OFFSET LIMIT` and `sense forward KIND RADIUS FOV LIMIT 0`. Local points and edges require physical visibility. The diagnostic graph includes hidden points. List limits for graph pages are 1–100. Reads do not move the hero.

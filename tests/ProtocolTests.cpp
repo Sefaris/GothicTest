@@ -1,6 +1,7 @@
 #include "CommandBuffer.hpp"
 #include "AttackWindow.hpp"
 #include "DialogueTape.hpp"
+#include "LiveGeneration.hpp"
 #include "PathSearch.hpp"
 #include "GameEncoding.hpp"
 #include "Playback.hpp"
@@ -19,6 +20,37 @@
 using namespace gothicTest;
 
 int main() {
+    {
+        LiveGeneration state;
+        const auto initial = state.current();
+        {
+            LiveGeneration::Transition load(state);
+            LiveGeneration::Transition nestedEntry(state);
+            try { state.current(); return 181; } catch (const std::runtime_error&) {}
+        }
+        if (state.current() != initial + 1) return 182;
+        const auto sameWorld = state.current();
+        { LiveGeneration::Transition away(state); }
+        { LiveGeneration::Transition back(state); }
+        if (state.current() <= sameWorld) return 183;
+        DialogueGuard guard;
+        const std::string receipt = "12121212-1212-4212-8212-121212121212";
+        for (const auto& changed : {"A:2:menu1", "A:1:menu2", "B:1:menu1"}) {
+            guard.arm("A:1:menu1");
+            try { guard.consume(changed, receipt); return 184; } catch (const std::runtime_error&) {}
+        }
+        guard.arm("A:1:menu1");
+        guard.consume("A:1:menu1", receipt);
+        try { guard.consume("A:1:menu1", receipt); return 185; } catch (const std::runtime_error&) {}
+        guard.arm("A:1:menu1");
+        try { guard.consume("A:1:menu1", std::string(36, '"')); return 186; }
+        catch (const std::invalid_argument&) {}
+        DialogueTape tape;
+        tape.append(1, 1, "\"receiptId\":\"" + receipt + "\"");
+        if (tape.cursor() != 1 || tape.read(0, 1).find(receipt) == std::string::npos) return 187;
+        tape.lost();
+        if (tape.read(0, 1).find("\"gap\":true") == std::string::npos) return 188;
+    }
     {
         struct Pane { bool open; bool IsOpen() const { return open; } };
         struct Link { Pane* data; Link* next; };

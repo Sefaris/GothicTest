@@ -25,7 +25,9 @@ public:
     void sync(int tick);
     void line(GT_API::zCCSPlayer*, int, GT_API::zCVob*);
     void lost() { tape_.lost(); }
-    void choice(int tick, const std::string& json);
+    unsigned cursor() const { return tape_.cursor(); }
+    unsigned conversation() const { return partner_.empty() ? 0 : conversation_; }
+    unsigned choice(int tick, const std::string& json, const std::string& receipt = {});
     Reply read(unsigned after, unsigned limit) const { return {tape_.read(after,limit)}; }
 };
 Reply lootView();

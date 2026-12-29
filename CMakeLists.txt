@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.19 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.20 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -39,6 +39,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
         src/Waypoints.cpp src/Waypoints.hpp src/PathSearch.hpp
         src/LiveInteraction.cpp src/LiveInteraction.hpp
         src/LiveEvents.cpp src/LiveEvents.hpp src/DialogueTape.hpp src/PlayerActions.cpp
+        src/LiveGeneration.cpp src/LiveGeneration.hpp
         src/LiveStory.cpp src/LiveStory.hpp
         src/Capture.cpp src/Capture.hpp
         src/LoadingCapture.cpp src/LoadingCapture.hpp

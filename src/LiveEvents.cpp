@@ -66,11 +66,14 @@ void LiveEvents::sync(int tick) {
     }
 }
 
-void LiveEvents::choice(int tick, const std::string& json) {
+unsigned LiveEvents::choice(int tick, const std::string& json, const std::string& receipt) {
     // Enter may have synchronously closed the conversation.
     tick_ = tick;
-    if (!partner_.empty()) append("choice", ",\"choice\":" + json);
+    const auto tag = receipt.empty() ? std::string{} : ",\"receiptId\":" + quote(receipt);
+    if (!partner_.empty()) append("choice", ",\"choice\":" + json + tag);
+    const auto seq = partner_.empty() ? 0 : cursor();
     sync(tick);
+    return seq;
 }
 
 void LiveEvents::line(zCCSPlayer* cs, int index, zCVob* actor) {

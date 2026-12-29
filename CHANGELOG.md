@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.20](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.20) — 2026-12-29
+
+Use [runner 0.1.23](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.23) for [Live dialogue receipts](docs/protocol.md#live-discovery-dialogue-and-player-input). Restart Live after replacing the DLL. Existing protocol 1 commands remain available.
+
+- Live tracks world entries and loads with a session-local generation, including reloads of the same world.
+- Read the visible choice menu, inventory trading balance when available, complete journal entries and history cursor in one game-thread sample. Unknown balances remain null.
+- Recheck bound choices before Enter and record a receipt ID on the matching history event. A handled input alone cannot establish payment or quest completion.
+
 ## [0.1.19](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.19) — 2026-12-28
 
 Use [runner 0.1.21](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.21) for fair Live. Close the game, replace `System/Autorun/GothicTest.dll` and restart Live. Protocol 1 remains compatible with existing test scenarios.

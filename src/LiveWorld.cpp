@@ -155,6 +155,7 @@ Reply probe(const Command& c) {
 }
 
 void LiveWorld::reset() {
+    guard_.clear();
     events.reset();
     known_.clear();
     heroStrike_ = {};
@@ -338,16 +339,87 @@ Reply LiveWorld::entity(const Command& c, int tick) {
 
 void LiveWorld::bind() {
     const auto* name = ogame->GetGameWorld()->worldName.ToChar();
-    if (world_ != ogame->GetWorld() || worldName_ != name) {
+    const bool changed = world_ != ogame->GetWorld() || worldName_ != name;
+    if (changed && world_ && boundGeneration_ == generation()) invalidate();
+    if (changed || boundGeneration_ != generation()) {
         reset();
+        boundGeneration_ = generation();
         world_ = ogame->GetWorld();
         worldName_ = name;
     }
 }
 
+namespace {
+std::string tradingBalance() {
+#ifndef GOTHICTEST_G1
+    // A packed inventory can hide additional stacks. Do not materialize
+    // them or infer zero from an absent item. The unit comes from the game.
+    auto& inv = player->inventory2;
+    if (inv.packString.Length()) return "null";
+    const int currency = oCItemContainer::GetCurrencyInstance();
+    if (currency < 0) return "null";
+    long long total = 0;
+    std::string unit;
+    for (auto node = inv.inventory.next; node; node = node->next) {
+        auto* item = node->data;
+        if (!item || item->GetInstance() != currency) continue;
+        const auto label = item->GetName(0);
+        if (!label.Length() || item->amount <= 0) return "null";
+        const auto name = text(label, true);
+        if (!unit.empty() && unit != name) return "null";
+        unit = name;
+        total += item->amount;
+        if (total > 2147483647) return "null";
+    }
+    if (total) return "{\"kind\":\"trade\",\"source\":\"inventory\",\"unit\":" +
+        unit + ",\"amount\":" + std::to_string(total) + "}";
+#endif
+    return "null";
+}
+}
+
+std::string LiveWorld::context(int tick) {
+    if (!boundGeneration_ || boundGeneration_ != generation() || ogame->inLoadSaveGame)
+        throw std::runtime_error("Live generation unavailable");
+    events.sync(tick);
+    auto& d = oCInformationManager::GetInformationManager();
+    const auto partner = inDialogue() && d.Npc ? quote(id(d.Npc)) : "null";
+    std::ostringstream out;
+    out << "{\"stateGeneration\":" << boundGeneration_ << ",\"tick\":" << tick
+        << ",\"world\":" << text(ogame->GetGameWorld()->worldName)
+        << ",\"conversation\":" << events.conversation() << ",\"cursor\":" << events.cursor()
+        << ",\"dialog\":" << interaction_.dialog(partner, {}, boundGeneration_).json
+        << ",\"currency\":" << tradingBalance() << ",\"journal\":" << journal_.read("all", true).json << '}';
+    if (boundGeneration_ != generation()) throw std::runtime_error("Dialogue context expired");
+    return out.str();
+}
+
 Reply LiveWorld::run(const Command& c, int tick) {
     bind();
     const size_t n = c.keys.size();
+    if (c.name == "context" && !n) {
+        guard_.clear();
+        const auto sample = context(tick);
+        if (events.conversation()) guard_.arm(sample);
+        return {sample};
+    }
+    if (c.name == "choose" && n == 3) {
+        const auto& receipt = c.keys[2];
+        guard_.consume(context(tick), receipt);
+        const auto conversation = events.conversation();
+        if (!conversation || c.keys[1] != std::to_string(generation()))
+            throw std::runtime_error("Dialogue generation expired");
+        auto& d = oCInformationManager::GetInformationManager();
+        if (!inDialogue() || !d.Npc) throw std::runtime_error("Dialogue partner changed");
+        LiveEvents::Scope capture(&events, tick);
+        interaction_.dialog(quote(id(d.Npc)), c.keys[0], boundGeneration_);
+        if (boundGeneration_ != generation() || conversation != events.conversation())
+            throw std::runtime_error("Dialogue outcome unknown");
+        const auto seq = events.choice(tick, interaction_.lastChoice(), receipt);
+        return {"{\"receiptId\":" + quote(receipt) + ",\"seq\":" + std::to_string(seq) +
+            ",\"conversation\":" + std::to_string(conversation) +
+            ",\"stateGeneration\":" + std::to_string(boundGeneration_) + "}"};
+    }
     if (c.name == "history" && n == 2)
         return events.read(liveNumber(c.keys[0], 0, 2147483647), liveNumber(c.keys[1], 1, 100));
     if (c.name == "cursor" && !n) return liveInventoryCursor(tick);

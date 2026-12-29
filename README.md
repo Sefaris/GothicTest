@@ -32,6 +32,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
+Use **GothicTest 0.1.20** with [runner 0.1.23](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.23) for [Live dialogue receipts](docs/protocol.md#live-discovery-dialogue-and-player-input). Check `dialogReceipts` after restarting Live. Request a fresh context after every load or world change.
+
 Use **GothicTest 0.1.19** with [runner 0.1.21](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.21) for [Live discovery and event history](docs/protocol.md#live-discovery-dialogue-and-player-input). Check `localWaypoints`, `dialogHistory`, `combatCursor`, `liveJournal`, `liveInventoryCursor` and `playerActions` after restarting Live. The runner keeps discovered maps and defaults to fair play. Choose `--assisted` for technical diagnostics. Existing test commands and protocol 1 remain available.
 
 GothicTest 0.1.18 and runner 0.1.20 distinguish [individual strikes in Live](docs/protocol.md#live-combat-and-command-cards). Check `attackIds: true`, compare `frame` with `hitFrame` and use `attackId` to match a combat event to a swing.
