@@ -43,6 +43,8 @@ void writeItems(std::ostream& out, oCItemContainer* container) {
 
 } // namespace
 
+bool trading() { return active() != nullptr; }
+
 const char* tradeMode() {
     if (!active()) return "null";
 #ifdef GOTHICTEST_G1

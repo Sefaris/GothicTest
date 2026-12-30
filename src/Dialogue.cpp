@@ -30,6 +30,17 @@ bool knows(const std::string& name) {
 
 bool inDialogue() { return !dialogue().HasFinished(); }
 
+void checkDialoguePartner() {
+    // The information manager outlives a game world. Compare addresses only,
+    // before dereferencing any NPC left over from a previous world.
+    auto* const partner = dialogue().Npc;
+    if (!partner || !inDialogue()) return;
+    auto* const list = ogame->GetGameWorld()->voblist_npcs;
+    for (auto node = list ? list->next : nullptr; node; node = node->next)
+        if (node->data == partner) return;
+    throw std::runtime_error("Dialogue partner does not belong to the current world");
+}
+
 bool selecting() {
     auto& d = dialogue();
     return inDialogue() && d.IsWaitingForSelection && d.DlgChoice &&

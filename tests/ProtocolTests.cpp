@@ -20,6 +20,8 @@
 using namespace gothicTest;
 
 int main() {
+    if (parse("skipline").action != Action::SkipLine) return 203;
+    try { parse("skipline extra"); return 204; } catch (const std::invalid_argument&) {}
     {
         LiveGeneration state;
         const auto initial = state.current();

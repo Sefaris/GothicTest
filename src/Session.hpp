@@ -72,6 +72,7 @@ private:
     void leaveMenu(bool resumeParent = true);
     void closeMenus();
     void load(int slot);
+    void closeWorldPanels();
     void save(int slot);
     void advance(int count);
 };

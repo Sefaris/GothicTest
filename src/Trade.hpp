@@ -4,6 +4,7 @@
 
 namespace gothicTest::GT_VARIANT {
 const char* tradeMode();
+bool trading();
 Reply inspectTrade();
 void trade(const Command& command);
 }

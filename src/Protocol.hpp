@@ -12,7 +12,8 @@ enum class Action {
     TradeStock, TradeBuy, TradeSell, TradeOffer, TradeRequest, TradeAccept, TradeReset, TradeClose,
     Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob,
     StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected,
-    LoadingShot, Type, Text, WorldReady, Camera, ResetCamera, Hud, HitHero, Face, ReleaseKeys, Live, CommandCard
+    LoadingShot, Type, Text, WorldReady, Camera, ResetCamera, Hud, HitHero, Face, ReleaseKeys, Live, CommandCard,
+    SkipLine
 };
 
 using CameraPose = std::array<float, 7>;

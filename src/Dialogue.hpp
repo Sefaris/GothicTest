@@ -8,6 +8,7 @@ bool offers(const std::string& option);
 void choose(const std::string& option);
 bool selecting();
 bool inDialogue();
+void checkDialoguePartner();
 void skipSpeech();
 void alignDialogueTurn();
 bool skippingSpeech();

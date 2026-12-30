@@ -6,6 +6,7 @@
 #include "Dialogue.hpp"
 #include "Trade.hpp"
 #include "WorldActions.hpp"
+#include "WorldChange.hpp"
 #include "Input.hpp"
 #include "Inventory.hpp"
 #include "Inspect.hpp"
@@ -216,9 +217,40 @@ void Session::advance(int count) {
     frame_ += count;
 }
 
+void Session::closeWorldPanels() {
+    if (!loaded_) return;
+    auto* const game = ogame;
+    auto* const hero = player;
+    auto* const world = game ? game->GetGameWorld() : nullptr;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    auto read = [&] {
+        if (!world || !hero || ogame != game || player != hero || game->GetGameWorld() != world ||
+            game->inLoadSaveGame || manager_.exitGame || std::chrono::steady_clock::now() >= deadline)
+            throw std::runtime_error("World changed or timed out while closing panels");
+        checkDialoguePartner();
+        if (trading()) return WorldPanel::Trade;
+        if (inDialogue()) return WorldPanel::Dialogue;
+        if (hero->inventory2.IsOpen()) return WorldPanel::Inventory;
+        if (openCorpsePane() || (oCNpc::stealcontainer && oCNpc::stealcontainer->IsOpen()))
+            return WorldPanel::Closing;
+        return WorldPanel::None;
+    };
+    auto close = [&](WorldPanel panel) {
+        if (!menus_.empty() || status_ || zCMenu::GetActive() || game->IsOnPause())
+            throw std::runtime_error("Close the active menu before changing world");
+        if (panel == WorldPanel::Trade) {
+            trade({Action::TradeClose});
+        } else if (panel == WorldPanel::Dialogue) {
+            oCInformationManager::GetInformationManager().Exit();
+        } else if (panel == WorldPanel::Inventory) {
+            KeyHold key(gameplayKeys("ACTION_INVENTORY"));
+            key.dispatch();
+        }
+    };
+    settleWorldPanels(read, close, [&] { advance(1); });
+}
+
 void Session::load(int slot) {
-    hideConsole();
-    held_.clear();
     const bool fresh = slot == 0;
     int playTime = 0;
     if (!fresh) {
@@ -226,6 +258,10 @@ void Session::load(int slot) {
         if (!entry->DoesSavegameExist()) throw std::invalid_argument("Empty save slot");
         playTime = entry->m_PlayTimeSeconds;
     }
+    hideConsole();
+    held_.clear();
+    closeWorldPanels();
+    beforePause_.reset();
     if (externalClock_) LiveWorld::invalidate();
     loaded_ = false;
     view_ = {};
@@ -442,6 +478,21 @@ Reply Session::run(const Command& command) {
         break;
     case Action::Talk: talk(command.name); advance(3); break;
     case Action::Choose: choose(command.name); advance(3); break;
+    case Action::SkipLine: {
+        // A short gap between output units is normal. Stop at most one unit.
+        bool stopped = false;
+        auto* const partner = oCInformationManager::GetInformationManager().Npc;
+        for (int i = 0; i < 8 && inDialogue() && !selecting() && !trading(); ++i) {
+            if (partner && oCInformationManager::GetInformationManager().Npc != partner) break;
+            checkDialoguePartner();
+            stopped = liveWorld_.skipLine();
+            advance(1);
+            if (stopped) break;
+        }
+        auto state = modalState();
+        return {std::string(R"({"skipped":)") + (stopped ? "true" : "false") +
+            R"(,"state":)" + state.json + "}"};
+    }
     case Action::Skip: {
         SkipScope skip(timeMultiplier_);
         skipSpeech();

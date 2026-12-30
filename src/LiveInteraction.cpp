@@ -182,12 +182,12 @@ Reply LiveInteraction::dialog(const std::string& npc, const std::string& choice,
     return {out.str()};
 }
 
-Reply LiveInteraction::skip() {
+bool LiveInteraction::skip() {
     auto& d = oCInformationManager::GetInformationManager();
     if (!inDialogue() || d.IsWaitingForSelection || !d.Npc ||
-        d.Mode == oCInformationManager::INFO_MGR_MODE_TRADE) return {"false"};
+        d.Mode == oCInformationManager::INFO_MGR_MODE_TRADE) return false;
     auto* cs = ogame->GetWorld()->csPlayer;
-    if (!cs) return {"false"};
+    if (!cs) return false;
     // Stop only the current speaker. Never issue Escape, select a reply or
     // drain the other participant's queued lines.
     for (auto* actor : {d.Npc, player}) {
@@ -199,10 +199,10 @@ Reply LiveInteraction::skip() {
             // Do not attribute the previous subtitle to its new speaker.
             if (auto* view = ogame->array_view[oCGame::GAME_VIEW_CONVERSATION])
                 view->ClrPrintwin();
-            return {"true"};
+            return true;
         }
     }
-    return {"false"};
+    return false;
 }
 
 Reply liveInventory(const Command& command) {

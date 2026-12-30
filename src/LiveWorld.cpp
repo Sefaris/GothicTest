@@ -502,7 +502,7 @@ Reply LiveWorld::run(const Command& c, int tick) {
         if (n) events.choice(tick, interaction_.lastChoice());
         return result;
     }
-    if (c.name == "skip" && !n) return interaction_.skip();
+    if (c.name == "skip" && !n) return {skipLine() ? "true" : "false"};
     if (c.name == "interacting" && n == 1)
         return {id(player->GetInteractMob()) == c.keys[0] ? "true" : "false"};
     if (c.name == "journal" && n <= 1) return journal_.read(n ? c.keys[0] : "");

@@ -23,7 +23,7 @@ public:
     }
     void frame();
     Reply dialog(const std::string& npc, const std::string& choice = {}, unsigned requiredGeneration = 0);
-    Reply skip();
+    bool skip();
 };
 Reply liveInventory(const Command& command);
 }

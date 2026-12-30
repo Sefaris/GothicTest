@@ -2,6 +2,12 @@
 
 The bridge runs inside the game. A client starts a fresh process, connects to it through a local Windows named pipe and sends one command at a time. The TypeScript runner implements this protocol.
 
+## Changing worlds and skipping dialogue
+
+In 0.1.22 the bridge releases held input and asks the running game to close trade, dialogue and inventory before changing worlds via `load`, `newgame` or `loadframes`. The bridge does not select a reply or accept an offer. It checks the old world between frames and waits for the UI to settle. If closing fails, the request fails before the world reset. The old UI may have changed. Read the state before continuing. Existing restrictions on saving and paused menus still apply.
+
+`skipline` returns `{skipped,state}`. In an active conversation it advances up to eight frames and stops at most one active output unit, using the same speaker check as Live. A true `skipped` requires a successful stop. A silent interval can advance frames with `skipped:false`. The runner repeats the command until the requested stop or a dialogue boundary. The original `skip` command for automatic playback and `sense skip` for Live retain their original responses.
+
 ## Session and transport
 
 1. The client creates `\\.\pipe\GothicTest-<id>` before it starts the game. Use a fresh 32-character lowercase hexadecimal ID as `GOTHIC_TEST_SESSION` in the child environment.

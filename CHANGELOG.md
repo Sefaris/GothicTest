@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.22](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.22) — 2026-12-30
+
+- Close active trade, dialogue and inventory through the engine before a test reload or new game. Release held input, wait for the old UI to close and report an error if it stays open. This also applies to repeated loads within one test.
+- Check that a dialogue partner belongs to the current world before reading its instance for the game state. This guards against an access violation after reloading during a conversation.
+- Add `skipline` for explicit speech control in [runner 0.1.25](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.25). Report whether the engine stopped a spoken line. Existing protocol 1 and Live skip commands remain available.
+
 ## [0.1.21](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.21) — 2026-12-29
 
 Use [runner 0.1.24](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.24) for the new Live commands. One x86 DLL still supports Gothic I Classic and Gothic II Night of the Raven on protocol 1.

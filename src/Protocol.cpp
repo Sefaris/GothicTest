@@ -268,6 +268,7 @@ Command parse(const std::string& line) {
     if (op == "state") return {Action::State};
     if (op == "worldready") return {Action::WorldReady};
     if (op == "skip") return {Action::Skip};
+    if (op == "skipline") return {Action::SkipLine};
     if (op == "quit") return {Action::Quit};
     if (op == "play") return {Action::Play};
     throw std::invalid_argument("Unknown command");

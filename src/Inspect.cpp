@@ -276,6 +276,7 @@ void hud(std::ostream& out, zCView* view, int& count, int depth = 0) {
 }
 
 void state(std::ostream& out, int frame, const AlphaStats& alpha, bool characterScreenOpen) {
+    checkDialoguePartner();
     int day, hour, minute;
     ogame->GetTime(day, hour, minute);
     auto focus = player->GetFocusNpc();
