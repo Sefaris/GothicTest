@@ -222,14 +222,25 @@ void Session::closeWorldPanels() {
     auto* const game = ogame;
     auto* const hero = player;
     auto* const world = game ? game->GetGameWorld() : nullptr;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    bool extended = false;
     auto read = [&] {
         if (!world || !hero || ogame != game || player != hero || game->GetGameWorld() != world ||
             game->inLoadSaveGame || manager_.exitGame || std::chrono::steady_clock::now() >= deadline)
             throw std::runtime_error("World changed or timed out while closing panels");
         checkDialoguePartner();
         if (trading()) return WorldPanel::Trade;
-        if (inDialogue()) return WorldPanel::Dialogue;
+        if (inDialogue()) {
+            const auto& d = oCInformationManager::GetInformationManager();
+            if (d.IsWaitingForEnd && d.IsWaitingForScript) {
+                if (!extended) {
+                    deadline += std::chrono::seconds(15);
+                    extended = true;
+                }
+                return WorldPanel::EndingScript;
+            }
+            return WorldPanel::Dialogue;
+        }
         if (hero->inventory2.IsOpen()) return WorldPanel::Inventory;
         if (openCorpsePane() || (oCNpc::stealcontainer && oCNpc::stealcontainer->IsOpen()))
             return WorldPanel::Closing;

@@ -20,6 +20,22 @@ int main() {
     run({Panel::Trade, Panel::Trade, Panel::Dialogue}, {Panel::Trade, Panel::Dialogue}, 5);
     run({Panel::Inventory, Panel::Closing}, {Panel::Inventory}, 41);
     run({Panel::Dialogue, Panel::None, Panel::Inventory}, {Panel::Dialogue, Panel::Inventory}, 42);
+    // An early exit in G2 completed 367 frames after starting to talk.
+    std::vector<Panel> delayed(367, Panel::EndingScript);
+    delayed.front() = Panel::Dialogue;
+    run(delayed, {Panel::Dialogue}, 369);
+    run({Panel::EndingScript, Panel::Dialogue}, {}, 4);
+    run({Panel::Trade, Panel::EndingScript}, {Panel::Trade}, 4);
+    for (bool intermittent : {false, true}) {
+        int ticks = 0;
+        try {
+            settleWorldPanels([&] {
+                return intermittent && ticks % 2 ? Panel::Closing : Panel::EndingScript;
+            }, [](Panel) { assert(false); }, [&] { ++ticks; });
+            assert(false);
+        } catch (const std::runtime_error&) {}
+        assert(ticks == (intermittent ? 241 : 600));
+    }
     for (auto stuck : {Panel::Dialogue, Panel::Trade, Panel::Inventory, Panel::Closing}) {
         int ticks = 0, attempts = 0;
         try {

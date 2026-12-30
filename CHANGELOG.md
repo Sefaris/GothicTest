@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.23](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.23) — 2026-12-30
+
+- Allow an early dialogue exit to finish its script before reloading or starting a new game. An actor can still be leaving a routine when the conversation begins. The previous 120-frame limit could reject a safe reload in this case.
+- Keep the original frame budget for other panels. A pending exit is never requested twice. The bridge still refuses a reset if the old world changes or the script gets stuck. Compatible with runner 0.1.25.
+
 ## [0.1.22](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.22) — 2026-12-30
 
 - Close active trade, dialogue and inventory through the engine before a test reload or new game. Release held input, wait for the old UI to close and report an error if it stays open. This also applies to repeated loads within one test.

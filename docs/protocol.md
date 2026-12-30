@@ -4,7 +4,9 @@ The bridge runs inside the game. A client starts a fresh process, connects to it
 
 ## Changing worlds and skipping dialogue
 
-In 0.1.22 the bridge releases held input and asks the running game to close trade, dialogue and inventory before changing worlds via `load`, `newgame` or `loadframes`. The bridge does not select a reply or accept an offer. It checks the old world between frames and waits for the UI to settle. If closing fails, the request fails before the world reset. The old UI may have changed. Read the state before continuing. Existing restrictions on saving and paused menus still apply.
+Since 0.1.22 the bridge releases held input and asks the running game to close trade, dialogue and inventory before changing worlds via `load`, `newgame` or `loadframes`. The bridge does not select a reply or accept an offer. It checks the old world between frames and waits for the UI to settle. If closing fails, the request fails before the world reset. The old UI may have changed. Read the state before continuing. Existing restrictions on saving and paused menus still apply.
+
+Since 0.1.23 a dialogue waiting for both exit and script completion gets up to 600 extra ticks. It consumes no additional exit requests. Other panels retain their 120-tick budget. The five-second wall clock limit extends once by 15 seconds for a pending script. Both tick budgets remain cumulative across transitions.
 
 `skipline` returns `{skipped,state}`. In an active conversation it advances up to eight frames and stops at most one active output unit, using the same speaker check as Live. A true `skipped` requires a successful stop. A silent interval can advance frames with `skipped:false`. The runner repeats the command until the requested stop or a dialogue boundary. The original `skip` command for automatic playback and `sense skip` for Live retain their original responses.
 
