@@ -13,7 +13,7 @@ enum class Action {
     Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob,
     StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected,
     LoadingShot, Type, Text, WorldReady, Camera, ResetCamera, Hud, HitHero, Face, ReleaseKeys, Live, CommandCard,
-    SkipLine
+    SkipLine, VirtualMouse
 };
 
 using CameraPose = std::array<float, 7>;
@@ -32,6 +32,7 @@ struct Command {
     int element = -1; // Scalar global unless the command specifies an array index.
     DamageType damageType = DamageType::Edge;
     bool video = true;
+    std::vector<std::array<int, 2>> deltas{};
 };
 
 struct Reply {

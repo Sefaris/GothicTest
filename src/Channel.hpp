@@ -14,6 +14,7 @@ public:
     Channel(const Channel&) = delete;
     Channel& operator=(const Channel&) = delete;
     bool receive(std::string& line, bool live = false);
+    bool connected() const noexcept;
     void send(const Reply& reply);
 private:
     HANDLE pipe_;

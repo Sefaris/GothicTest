@@ -29,6 +29,8 @@ public:
     static std::optional<int> runStatus(GT_API::zCMenu& menu);
 private:
     Reply run(const Command& command);
+    Reply virtualMouse(const Command& command);
+    unsigned mouseSequence_ = 0;
     GT_API::CGameManager& manager_;
     Channel& channel_;
     std::optional<Command> deferred_;

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.24](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.24) — 2026-12-30
+
+- Add `virtualmouse` on protocol 1 for [runner 0.1.26](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.26). A foreground classic test can offer signed movement, left clicks and drags to polling clients during gameplay, a native menu or a paused view outside menus.
+- Isolate the physical mouse during a gesture, restore its enabled state and report reads for each render. Losing focus or changing the input surface aborts the gesture. Check the UI before issuing further input.
+- An independent test control in Gothic I Classic and Gothic II Night of the Raven received all 72 samples. All 54 screenshots confirmed the expected control state. The stock Gothic II pause menu did not poll mouse position in the baseline frame. Individual mod interfaces still need separate checks.
+
 ## [0.1.23](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.23) — 2026-12-30
 
 - Allow an early dialogue exit to finish its script before reloading or starting a new game. An actor can still be leaving a routine when the conversation begins. The previous 120-frame limit could reject a safe reload in this case.

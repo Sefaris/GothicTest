@@ -14,6 +14,11 @@ Channel::~Channel() {
     CloseHandle(pipe_);
 }
 
+bool Channel::connected() const noexcept {
+    DWORD available = 0;
+    return PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr) != FALSE;
+}
+
 bool pumpMessages() {
     MSG msg;
     while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {

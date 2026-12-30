@@ -7,6 +7,7 @@
 #include "Trade.hpp"
 #include "WorldActions.hpp"
 #include "WorldChange.hpp"
+#include "VirtualMouse.hpp"
 #include "Input.hpp"
 #include "Inventory.hpp"
 #include "Inspect.hpp"
@@ -187,11 +188,14 @@ void Session::advance(int count) {
         time.emplace(ogame->timeStep, seconds);
     }
     for (int i = 0; i < renders; ++i) {
-        if (live && !pumpMessages()) manager_.exitGame = 1;
+        if (live && !PointerSource::current && !pumpMessages()) manager_.exitGame = 1;
         if (physicalMouse_.requested()) updateMouse("status");
         if (!ogame || !player || !ogame->GetGameWorld() || manager_.exitGame)
             throw std::runtime_error("Session lost");
-        if (!status_ && loaded_ && ogame->IsOnPause()) ogame->Unpause();
+        if (!status_ && loaded_ && ogame->IsOnPause()) {
+            if (PointerSource::current) throw std::runtime_error("Virtual mouse world paused");
+            ogame->Unpause();
+        }
         if (!status_ && skippingSpeech()) alignDialogueTurn();
         auto* liveEvents = externalClock_ && loaded_ && !status_ ? &liveWorld_.events : nullptr;
         if (liveEvents) liveWorld_.bind();
@@ -365,6 +369,7 @@ Reply Session::run(const Command& command) {
                  command.action == Action::MouseMove || command.action == Action::MouseWheel)
             throw std::runtime_error("Release physical mouse before synthetic input");
     }
+    if (command.action == Action::VirtualMouse) return virtualMouse(command);
     if (command.action == Action::StartVideo) {
         if (video_) throw std::runtime_error("Video recording already active");
         if (command.audio && !soundEnabled_) throw std::runtime_error("Game audio requires --headed or --headless-audio");

@@ -20,6 +20,17 @@
 using namespace gothicTest;
 
 int main() {
+    const auto sample = parse("virtualmouse paused move -32768 32767");
+    if (sample.action != Action::VirtualMouse || sample.number || sample.name != "paused" ||
+        sample.deltas.size() != 1 || sample.deltas[0][0] != -32768 || sample.deltas[0][1] != 32767) return 205;
+    if (parse("virtualmouse menu drag 1 -2 0 3").deltas.size() != 2 ||
+        !parse("virtualmouse world click").number) return 206;
+    for (auto line : {"virtualmouse world move 1", "virtualmouse world move 32768 0",
+                      "virtualmouse world move 0 0 0 0", "virtualmouse paused click 0 0",
+                      "virtualmouse menu drag", "virtualmouse menu drag 1 1 2 2 3 3 4 4 5 5 6 6 7 7",
+                      "virtualmouse menu move 4junk 0", "virtualmouse live click", "virtualmouse paused down"}) {
+        try { parse(line); return 207; } catch (const std::invalid_argument&) {}
+    }
     if (parse("skipline").action != Action::SkipLine) return 203;
     try { parse("skipline extra"); return 204; } catch (const std::invalid_argument&) {}
     {

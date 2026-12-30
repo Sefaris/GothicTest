@@ -31,3 +31,7 @@ BOOL WINAPI ignorePosition(int x, int y) { return testSession() ? TRUE : positio
 BOOL WINAPI ignorePhysical(int x, int y) { return testSession() ? TRUE : physical(x, y); }
 BOOL WINAPI ignoreBlock(BOOL value) { return testSession() ? TRUE : block(value); }
 } // namespace
+
+namespace gothicTest {
+bool testMouseSession() { return testSession(); }
+}

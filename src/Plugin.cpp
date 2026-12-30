@@ -1,6 +1,7 @@
 #include "Channel.hpp"
 #include "Dialogue.hpp"
 #include "Input.hpp"
+#include "VirtualMouse.hpp"
 #include "LoadingCapture.hpp"
 #include "DxCapture.hpp"
 #include "Session.hpp"
@@ -39,6 +40,12 @@ InputChar __fastcall readChar(zCInput_Win32* input, void* edx) {
 int __fastcall pressed(zCInput_Win32* input, void* edx, int key);
 auto originalPressed = on(addresses.keyPressed, &pressed);
 int __fastcall pressed(zCInput_Win32* input, void* edx, int key) {
+    if (key == MOUSE_BUTTONLEFT || key == MOUSE_BUTTONRIGHT || key == MOUSE_BUTTONMID) {
+        if (auto* sample = PointerSource::renderSample(input)) {
+            if (key != MOUSE_BUTTONLEFT) return 0;
+            return sample->readLeft();
+        }
+    }
     if (KeyHold::pressed(key)) return 1;
     return originalPressed(input, edx, key);
 }
@@ -66,6 +73,54 @@ int __fastcall keyToggled(zCInput_Win32* input, void* edx, int key) {
     return originalKeyToggled(input, edx, key);
 }
 
+// The engine pumps with the physical device disabled. Only render-time
+// consumers on this thread can see the temporary virtual device.
+// UpdateDInput is listed as int __cdecl (void) in both SDK Names.txt files.
+// Observe the normal pump only. Its return does not imply a hardware report.
+int __cdecl observeInputUpdate();
+#ifdef GOTHICTEST_G1
+constexpr unsigned long inputUpdate = 0x004C7D10;
+#else
+constexpr unsigned long inputUpdate = 0x004D3A90;
+#endif
+auto originalUpdate = on(testMouseSession() ? inputUpdate : 0, &observeInputUpdate);
+int __cdecl observeInputUpdate() {
+    const int result = originalUpdate();
+    if (auto* source = PointerSource::current; source && source->refreshing)
+        ++source->refreshing->inputUpdates;
+    return result;
+}
+
+int __fastcall deviceEnabled(zCInput_Win32*, void*, zTInputDevice);
+auto originalEnabled = on(testMouseSession() ? addresses.getDeviceEnabled : 0, &deviceEnabled);
+int __fastcall deviceEnabled(zCInput_Win32* input, void* edx, zTInputDevice device) {
+    const auto enabled = originalEnabled(input, edx, device);
+    if (device == zINPUT_MOUSE) {
+        if (auto* source = PointerSource::active(input)) source->deviceChecked = true;
+        if (auto* sample = PointerSource::renderSample(input)) {
+            if (enabled) {
+                PointerSource::current->cancelled = true;
+                return 0;
+            }
+            ++sample->deviceReads;
+            return 1;
+        }
+    }
+    return enabled;
+}
+
+void __fastcall setDevice(zCInput_Win32*, void*, zTInputDevice, int);
+auto originalSetDevice = on(testMouseSession() ? addresses.setDeviceEnabled : 0, &setDevice);
+void __fastcall setDevice(zCInput_Win32* input, void* edx, zTInputDevice device, int onOff) {
+    if (device == zINPUT_MOUSE && onOff) {
+        if (auto* source = PointerSource::active(input)) {
+            source->cancelled = true;
+            return;
+        }
+    }
+    originalSetDevice(input, edx, device, onOff);
+}
+
 // Some plugins poll the mouse directly instead of querying logical actions.
 int __fastcall mouseLeft(zCInput_Win32*, void*);
 int __fastcall mouseMiddle(zCInput_Win32*, void*);
@@ -74,12 +129,17 @@ auto originalLeft = on(addresses.mouseLeft, &mouseLeft);
 auto originalMiddle = on(addresses.mouseMiddle, &mouseMiddle);
 auto originalRight = on(addresses.mouseRight, &mouseRight);
 int __fastcall mouseLeft(zCInput_Win32* input, void* edx) {
+    if (auto* sample = PointerSource::renderSample(input)) {
+        return sample->readLeft();
+    }
     return KeyHold::pressed(MOUSE_BUTTONLEFT) ? 1 : originalLeft(input, edx);
 }
 int __fastcall mouseMiddle(zCInput_Win32* input, void* edx) {
+    if (PointerSource::renderSample(input)) return 0;
     return KeyHold::pressed(MOUSE_BUTTONMID) ? 1 : originalMiddle(input, edx);
 }
 int __fastcall mouseRight(zCInput_Win32* input, void* edx) {
+    if (PointerSource::renderSample(input)) return 0;
     return KeyHold::pressed(MOUSE_BUTTONRIGHT) ? 1 : originalRight(input, edx);
 }
 
@@ -115,6 +175,10 @@ int __fastcall video(CGameManager* manager, void* edx, zSTRING file) {
 void __fastcall mousePosition(zCInput_Win32*, void*, float&, float&, float&);
 auto originalMousePosition = on(addresses.getMousePos, &mousePosition);
 void __fastcall mousePosition(zCInput_Win32* input, void* edx, float& x, float& y, float& wheel) {
+    if (auto* sample = PointerSource::renderSample(input)) {
+        sample->readPosition(x, y, wheel);
+        return;
+    }
     if (MouseMove::read(x, y, wheel)) return;
     originalMousePosition(input, edx, x, y, wheel);
     if (!manualPlay || !ogame || !player || ogame->inLoadSaveGame || ogame->IsOnPause()

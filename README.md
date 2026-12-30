@@ -32,6 +32,8 @@ The runner, Studio and desktop helper belong to the separate `@sefaris/gothic-e2
 
 ## Compatibility
 
+Use **GothicTest 0.1.24** with [runner 0.1.26](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.26) for [virtual mouse gestures](docs/protocol.md#virtual-mouse-for-foreground-tests). Use a focused, visible game window in a classic test. Check both the read counts and the resulting UI.
+
 Use **GothicTest 0.1.23** with [runner 0.1.25](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.25) for [manual speech skipping](docs/protocol.md#changing-worlds-and-skipping-dialogue) and reloading during a conversation. Version 0.1.23 also waits for pending scripts when a conversation has just started. Replace the DLL while the game is closed.
 
 Use **GothicTest 0.1.21** with [runner 0.1.24](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.24) for [local geometry](docs/protocol.md#local-geometry-and-measured-turns), pickup checks, weapon state, navigation cards and optional physical mouse control. Restart Live after updating the bridge. The experimental movement controller requires `--fair-motor`.

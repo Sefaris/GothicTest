@@ -31,6 +31,24 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "virtualmouse") {
+        if (arg != "world" && arg != "menu" && arg != "paused")
+            throw std::invalid_argument("Expected virtual mouse surface world, menu or paused");
+        Command result{Action::VirtualMouse, arg};
+        if (count != "move" && count != "drag" && count != "click")
+            throw std::invalid_argument("Expected virtual mouse move, drag or click");
+        result.number = count == "move" ? 0 : 1;
+        std::string dx, dy;
+        while (input >> dx) {
+            if (!(input >> dy) || result.deltas.size() >= 6)
+                throw std::invalid_argument("Expected up to six mouse delta pairs");
+            result.deltas.push_back({number(dx, -32768, 32767), number(dy, -32768, 32767)});
+        }
+        if ((count == "move" && result.deltas.size() != 1) ||
+            (count == "click") != result.deltas.empty())
+            throw std::invalid_argument("Unexpected virtual mouse delta count");
+        return result;
+    }
     if (op == "commandcard" && line.rfind("commandcard ", 0) == 0 && !arg.empty()) {
         auto label = line.substr(12);
         if (label.size() > 100 || !std::all_of(label.begin(), label.end(), [](unsigned char ch) {

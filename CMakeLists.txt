@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.23 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.24 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -46,6 +46,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
         src/Capture.cpp src/Capture.hpp
         src/LoadingCapture.cpp src/LoadingCapture.hpp
         src/Input.cpp src/Input.hpp src/HeldInput.hpp
+        src/VirtualMouse.cpp src/VirtualMouse.hpp
         src/Dialogue.cpp src/Dialogue.hpp
         src/Trade.cpp src/Trade.hpp
         src/Inventory.cpp src/Inventory.hpp src/Plunder.hpp
@@ -86,7 +87,7 @@ if(BUILD_TESTING)
         target_compile_options(GothicProtocolTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME GothicProtocol COMMAND GothicProtocolTests)
-    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange)
+    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse)
         set(target Gothic${feature}Tests)
         add_executable(${target} tests/${feature}Tests.cpp)
         target_include_directories(${target} PRIVATE src)

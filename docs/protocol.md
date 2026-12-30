@@ -2,6 +2,14 @@
 
 The bridge runs inside the game. A client starts a fresh process, connects to it through a local Windows named pipe and sends one command at a time. The TypeScript runner implements this protocol.
 
+## Virtual mouse for foreground tests
+
+The optional protocol 1 command is `virtualmouse SURFACE move DX DY`, `virtualmouse SURFACE click` or `virtualmouse SURFACE drag DX DY [DX DY ...]`. SURFACE is `world`, `menu` (current native menu) or `paused` (game-owned pause outside native menus). Motion is signed 16-bit. A left drag has one to six motion pairs and stationary down/up renders. These are poll samples only. No desktop events or logical action dispatch are generated.
+
+Use a headed idle classic session. A focus, surface, world, device or connection change aborts the gesture. A lost surface receives no further renders. The bridge disarms its synthetic provider on unwind. An interrupted drag may still require the UI to observe neutral input after focus returns. The command refuses Live, recording, held input, status, journal, console, inventory, dialogue and camera overrides.
+
+The real device stays disabled during the gesture. Each sample calls `ProcessInputEvents` before exposing the virtual device to render-time getters. The bridge restores the original device flag on the same input object. Returning from the input pump does not prove a raw mouse poll. The reply contains `surface`, `paused`, `physicalBefore`, `restored`, `released`, `state` and ordered `polls`. Each poll carries a session-local id, dx, dy, left, focused, isolated, inputProcessed and counts for observed UpdateDInput returns during refresh (inputUpdates), render-time virtual device queries (deviceReads), positionReads and leftReads. Zero means no observation through this hook. The same offered delta is stable within that render. A missing read during a drag stops the motion path before the stationary release. The receipt cannot identify a particular UI reader.
+
 ## Changing worlds and skipping dialogue
 
 Since 0.1.22 the bridge releases held input and asks the running game to close trade, dialogue and inventory before changing worlds via `load`, `newgame` or `loadframes`. The bridge does not select a reply or accept an offer. It checks the old world between frames and waits for the UI to settle. If closing fails, the request fails before the world reset. The old UI may have changed. Read the state before continuing. Existing restrictions on saving and paused menus still apply.
