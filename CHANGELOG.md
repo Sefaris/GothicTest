@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26 - 2026-12-31
+
+Pair with runner 0.1.28. In assisted Live, inspect the hero's own active MOB and native document modal without mutating either. An exact current document revision can be closed by ordinary ENTER, then the active MOB can be released with ordinary BACK. The native save guard refuses known documents and active hero MOBs. Unsupported document runtimes report unknown rather than guessing; MOB release is supported for Gothic II NotR. Verified in an isolated English G2 NotR Bookstand session: native document close, unlock, release, standing movement and empty-slot save. Gothic I was built offline; no Gothic I live acceptance is claimed.
+
 ## [0.1.25](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.25) — 2026-12-31
 
 Pair with [runner 0.1.27](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.27).

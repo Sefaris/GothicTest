@@ -6,6 +6,7 @@
 #include "DxCapture.hpp"
 #include "Session.hpp"
 #include <optional>
+#include <intrin.h>
 #include <stdexcept>
 #include <utility>
 #include <Union/Hook.h>
@@ -53,7 +54,15 @@ int __fastcall pressed(zCInput_Win32* input, void* edx, int key) {
 float __fastcall getState(zCInput_Win32* input, void* edx, unsigned short action);
 auto originalState = on(addresses.getState, &getState);
 float __fastcall getState(zCInput_Win32* input, void* edx, unsigned short action) {
-    if (KeyHold::active(action)) return 1.0f;
+    if (KeyHold::active(action)) {
+#ifndef GOTHICTEST_G1
+        // The pre-existing GetState hook is enough; no second detour.
+        const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+        if (action == GAME_DOWN && caller == ravenMobDownReturn && player && player->GetInteractMob())
+            mobInputTrace().read(mobReadAtVerifiedSite(caller, true, true, mobReleaseTraceSupported()));
+#endif
+        return 1.0f;
+    }
     return originalState(input, edx, action);
 }
 

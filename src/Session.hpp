@@ -2,6 +2,7 @@
 #include "AlphaStats.hpp"
 #include "Engine.hpp"
 #include "CommandCards.hpp"
+#include "DocumentModal.hpp"
 #include "Frame.hpp"
 #include "Input.hpp"
 #include "LiveWorld.hpp"
@@ -38,6 +39,8 @@ private:
     void dispatchKeys(const Command& command);
     void renderKeys(std::unique_ptr<KeyHold>& pulse, int frames);
     Reply modalState();
+    Reply documentState();
+    DocumentRevision documentRevision_;
     void statusLoop(GT_API::zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int frames);
     bool loaded_ = false;
     bool capture_ = true;

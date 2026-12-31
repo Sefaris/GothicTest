@@ -1,5 +1,7 @@
 #include "Session.hpp"
 #include "SaveSlots.hpp"
+#include "MobSafety.hpp"
+#include "DocumentModalEngine.hpp"
 #include "ShutdownTrace.hpp"
 #include "Capture.hpp"
 #include "Channel.hpp"
@@ -110,7 +112,7 @@ bool Session::serve() {
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
         ",\"navigationCards\":true,\"saveSlots\":true,\"debugOverlay\":true" +
         (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
-        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true" : "") +
+        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
@@ -162,6 +164,7 @@ void Session::advance(int count) {
     // Start a new clock per command so Next cannot cause a catch-up burst.
     const bool live = visible_ && loaded_;
     std::optional<FixedStep> time;
+    float frameSeconds = 0.0f;
     auto deadline = std::chrono::steady_clock::now();
     auto* const recording = loaded_ ? video_.get() : nullptr;
     const bool audio = recording && recording->hasAudio();
@@ -175,6 +178,7 @@ void Session::advance(int count) {
             lastLiveFrame_ = deadline;
         }
         time.emplace(ogame->timeStep, seconds);
+        frameSeconds = seconds;
     }
     for (int i = 0; i < renders; ++i) {
         if (live && !PointerSource::current && !pumpMessages()) manager_.exitGame = 1;
@@ -190,6 +194,7 @@ void Session::advance(int count) {
         if (liveEvents) liveWorld_.bind();
         LiveEvents::Scope captureEvents(liveEvents, frame_ + i + 1);
         LiveHits::Scope hits(externalClock_ && loaded_ && !status_ ? &liveWorld_ : nullptr, frame_ + i + 1);
+        if (liveEvents) mobInputTrace().beginFrame();
         renderFrame(capture_ && i == renders - 1, recording, [this] {
             auto cards = cards_.views();
             if (status_) status_->Render();
@@ -200,6 +205,7 @@ void Session::advance(int count) {
             }
             KeyHold::endFrame();
         });
+        if (liveEvents) mobInputTrace().finishFrame(frameSeconds);
         if (externalClock_ && loaded_) liveWorld_.frame(frame_ + i + 1);
         // Audio capture paces the renderer from the game's real-time mix.
         if (live && !externalClock_ && !audio) {
@@ -334,6 +340,11 @@ Reply Session::save(int slot, bool overwrite) {
         player->IsUnconscious() || ogame->inLoadSaveGame || ogame->IsOnPause())
         throw std::runtime_error("Save requires a living hero outside menus and dialogue");
 
+    if (documentSaveBlocked(observeDocument()))
+        throw std::runtime_error("Close the document before saving");
+    static_assert(BS_MAX == 31 && BS_SIT == 11 && BS_LIE == 12 && BS_MOBINTERACT == 15 && BS_MOBINTERACT_INTERRUPT == 16);
+    if (mobSaveBlocked(player->GetInteractMob() != nullptr, player->GetBodyState()))
+        throw std::runtime_error("Save requires the hero to finish MOB interaction");
     const auto metadata = writeSlot(manager_, slot, overwrite);
     auto result = modalState();
     result.json.pop_back();
@@ -406,6 +417,25 @@ Reply Session::run(const Command& command) {
         return {"true"};
     case Action::Live:
         if (!externalClock_) throw std::runtime_error("Live session required");
+        if (command.name == "document" && command.keys.empty()) return documentState();
+        if (command.name == "documentclose") {
+            if (command.keys.size() != 3) throw std::invalid_argument("Expected documentclose revision generation tick");
+            const unsigned revision = liveNumber(command.keys[0], 1, 2147483647);
+            const unsigned generation = liveNumber(command.keys[1], 1, 2147483647);
+            const int tick = liveNumber(command.keys[2], 0, 2147483647);
+            if (generation != LiveWorld::generation() || tick != frame_ || status_ || !menus_.empty() || zCMenu::activeList.GetNumInList() > 0 ||
+                !held_.empty() || physicalMouse_.requested() || inDialogue() || trading() ||
+                player->inventory2.IsOpen() || player->IsDead() || player->IsUnconscious() ||
+                (zCConsole::cur_console && zCConsole::cur_console->IsVisible()) ||
+                ogame->inLoadSaveGame || ogame->IsOnPause() ||
+                !documentRevision_.accepts(observeDocument(), generation, revision, tick, frame_))
+                throw std::runtime_error("Document changed, not topmost, or another input owns the game");
+            Command enter{Action::Key};
+            enter.number = 1;
+            enter.keys = {"ENTER"};
+            dispatchKeys(enter); // Existing ordinary callback chain, never direct Close/SetMovLock.
+            return modalState();
+        }
         if (command.name == "checkpoint") {
             if (command.keys.size() != 1 && (command.keys.size() != 2 || command.keys[1] != "overwrite"))
                 throw std::invalid_argument("Expected checkpoint slot [overwrite]");

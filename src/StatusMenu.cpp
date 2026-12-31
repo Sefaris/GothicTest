@@ -1,6 +1,7 @@
 #include "Session.hpp"
 #include "Channel.hpp"
 #include "Inspect.hpp"
+#include "DocumentModalEngine.hpp"
 #include <exception>
 #include <stdexcept>
 #include <ZenGin/zGothicAPI.h>
@@ -92,6 +93,22 @@ std::optional<int> Session::runStatus(zCMenu& menu) {
     return menu.m_exitState == zCMenu::NONE ? zCMenu::BACK : menu.m_exitState;
 }
 
+Reply Session::documentState() {
+    const auto doc = observeDocument();
+    const auto generation = LiveWorld::generation();
+    const auto revision = documentRevision_.update(doc, generation, frame_);
+    const auto kind = documentKindName(doc.kind);
+    return {std::string("{\"supported\":") + (doc.supported ? "true" : "false") +
+        ",\"open\":" + (doc.supported ? (doc.open ? "true" : "false") : "null") +
+        ",\"top\":" + (doc.supported ? (doc.top ? "true" : "false") : "null") +
+        ",\"closeable\":" + (doc.closeable() ? "true" : "false") +
+        ",\"kind\":" + (kind ? quote(kind) : "null") +
+        ",\"revision\":" + (revision ? std::to_string(revision) : "null") +
+        ",\"stateGeneration\":" + std::to_string(generation) +
+        ",\"tick\":" + std::to_string(frame_) +
+        ",\"movementLocked\":" + (doc.supported ? (player->IsMovLock() ? "true" : "false") : "null") + "}"};
+}
+
 Reply Session::modalState() {
     const bool log = status_ && status_->GetName() == "MENU_LOG";
     auto reply = inspect({Action::State}, frame_, alpha_, status_ && !log);
@@ -103,6 +120,11 @@ Reply Session::modalState() {
         liveWorld_.bind();
         reply.json.pop_back();
         reply.json += ",\"stateGeneration\":" + std::to_string(LiveWorld::generation()) + "}";
+    }
+    if (externalClock_ && LiveWorld::generation()) {
+        const auto doc = documentState();
+        reply.json.pop_back();
+        reply.json += ",\"document\":" + doc.json + "}";
     }
     if (log && zCMenu::GetActive() == status_) {
         const auto view = inspectMenu(static_cast<oCMenu_Log*>(status_), journalFocus_);

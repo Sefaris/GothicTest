@@ -1,9 +1,13 @@
 #pragma once
 #include "Engine.hpp"
+#include "MobInputTrace.hpp"
 #include <string>
 #include <vector>
 
 namespace gothicTest::GT_VARIANT {
+
+MobInputTrace& mobInputTrace() noexcept;
+bool mobReleaseTraceSupported() noexcept;
 
 struct GameKey {
     // Code zero represents a logical action without a physical key event.

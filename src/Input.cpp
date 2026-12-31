@@ -21,6 +21,36 @@ void release(const GameKey& key) {
 }
 }
 
+MobInputTrace& mobInputTrace() noexcept {
+    // Lazily used on the game thread only; no new startup hook or global initializer.
+    static thread_local MobInputTrace trace;
+    return trace;
+}
+
+bool mobReleaseTraceSupported() noexcept {
+#ifdef GOTHICTEST_G1
+    return false;
+#else
+    static_assert(GAME_DOWN == 4);
+    // The existing adapter uses the known stock G2A absolute addresses.
+    // Do not dereference an unrecognized/unmapped callsite; no memory writes.
+    auto* image = GetModuleHandleW(nullptr);
+    if (reinterpret_cast<std::uintptr_t>(image) != 0x00400000u) return false;
+    const auto start = ravenMobDownReturn - sizeof ravenMobDownBytes;
+    MEMORY_BASIC_INFORMATION region{};
+    if (VirtualQuery(reinterpret_cast<const void*>(start), &region, sizeof region) != sizeof region ||
+        region.AllocationBase != image || region.State != MEM_COMMIT ||
+        (region.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
+    const auto protection = region.Protect & 0xFFu;
+    if (protection != PAGE_EXECUTE_READ && protection != PAGE_EXECUTE_READWRITE &&
+        protection != PAGE_EXECUTE_WRITECOPY) return false;
+    const auto base = reinterpret_cast<std::uintptr_t>(region.BaseAddress);
+    if (start < base || region.RegionSize < sizeof ravenMobDownBytes ||
+        start - base > region.RegionSize - sizeof ravenMobDownBytes) return false;
+    return matchesRavenMobDownBytes(reinterpret_cast<const unsigned char*>(start), sizeof ravenMobDownBytes);
+#endif
+}
+
 unsigned gameCodePage() {
     char language[3]{};
     if (GetEnvironmentVariableA("GOTHIC_TEST_LANGUAGE", language, sizeof language) != 2) return CP_ACP;

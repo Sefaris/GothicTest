@@ -1,4 +1,6 @@
 #include "LiveWorld.hpp"
+#include "MobSafety.hpp"
+#include "Input.hpp"
 #include "LiveCombat.hpp"
 #include "LiveItems.hpp"
 #include "Dialogue.hpp"
@@ -9,6 +11,7 @@
 #include <charconv>
 #include <cmath>
 #include <sstream>
+#include <iomanip>
 #include <unordered_set>
 #include <stdexcept>
 #include <ZenGin/zGothicAPI.h>
@@ -432,6 +435,65 @@ std::string LiveWorld::context(int tick) {
 Reply LiveWorld::run(const Command& c, int tick) {
     bind();
     const size_t n = c.keys.size();
+    if (c.name == "mobstate" && !n) {
+        if (!boundGeneration_ || boundGeneration_ != generation() || ogame->inLoadSaveGame)
+            throw std::runtime_error("Live generation unavailable");
+        const auto body = player->GetBodyState();
+        const auto* ani = player->GetAnictrl();
+        const bool standing = ani && player->GetAnictrl()->IsStanding() && (body & BS_MAX) == BS_STAND;
+        auto* current = player->GetInteractMob();
+        oCMobInter* mob = nullptr;
+        if (current) for (auto it = ogame->GetGameWorld()->voblist->next; it; it = it->next) {
+            // Compare against a live world member before dereferencing the pointer.
+            if (it->data == current) { mob = it->data->CastTo<oCMobInter>(); break; }
+        }
+        const bool owns = mob && mob->IsInteractingWith(player);
+        const auto mobId = owns ? id(mob) : std::string{};
+        const bool known = owns && !mobId.empty();
+        const bool settled = known && mob->GetModel() && player->GetModel() &&
+            mob->state == mob->state_target && mob->IsInState(player, mob->state);
+#ifdef GOTHICTEST_G1
+        const bool requested = false;
+        const bool releaseSupported = false; // G1 ordinary release still needs a live fixture.
+        const char* baseDownAvailable = "null";
+#else
+        const bool requested = known && mob->GetDirection() == oCMobInter::MOBINTER_DIRECTION_DOWN;
+        const bool releaseSupported = true;
+        const char* baseDownAvailable = "null";
+        if (settled && mob->state >= 0) {
+            zSTRING mobAni, npcAni;
+            // Deliberately use the base naming rule only; specialized MOBs
+            // can override state eligibility. No CanChangeState invocation.
+            mob->oCMobInter::GetTransitionNames(mob->state, mob->state - 1, mobAni, npcAni);
+            auto available = [](zCModel* model, const zSTRING& name) {
+                const int aniId = model->GetAniIDFromAniName(name);
+                auto* ani = aniId >= 0 ? model->GetAniFromAniID(aniId) : nullptr;
+                return ani && ani->GetAniType() != zMDL_ANI_TYPE_DISABLED;
+            };
+            baseDownAvailable = available(mob->GetModel(), mobAni) ||
+                available(player->GetModel(), npcAni) ? "true" : "false";
+        }
+#endif
+        const auto status = current ? (!known ? "unknown" : settled && !requested ? "active" : "transition") :
+            mobBodyBlocked(body) ? "transition" : "idle";
+        std::ostringstream result;
+        result << std::boolalpha << "{\"stateGeneration\":" << boundGeneration_ << ",\"tick\":" << tick
+            << ",\"world\":" << text(ogame->GetGameWorld()->worldName)
+            << ",\"bodyState\":" << body << ",\"standing\":" << standing
+            << ",\"status\":" << quote(status) << ",\"pointerPresent\":" << bool(current)
+            << ",\"owner\":" << (known ? quote("hero") : "null")
+            << ",\"mobId\":" << (known ? quote(mobId) : "null")
+            << ",\"occupied\":" << (known ? (mob->npcsCurrent > 0 ? "true" : "false") : "null")
+            << ",\"state\":" << (known ? std::to_string(mob->state) : "null")
+            << ",\"targetState\":" << (known ? std::to_string(mob->state_target) : "null")
+            << ",\"releaseRequested\":" << requested << ",\"releaseSupported\":" << releaseSupported
+            << ",\"baseDownAnimationAvailable\":" << baseDownAvailable
+            << ",\"mobReleaseTraceSupported\":" << mobReleaseTraceSupported()
+            << ",\"logicalDownReads\":" << mobInputTrace().reads
+            << ",\"logicalDownFrames\":" << mobInputTrace().frames
+            << ",\"logicalDownSeconds\":" << std::setprecision(15) << mobInputTrace().seconds << '}';
+        return {result.str()};
+    }
     if (c.name == "context" && !n) {
         guard_.clear();
         const auto sample = context(tick);
