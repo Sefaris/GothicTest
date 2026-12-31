@@ -1,4 +1,5 @@
 #pragma once
+#include "Labels.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -13,7 +14,7 @@ enum class Action {
     Play, SetGlobal, WaitUntil, Equip, SimulateKill, SimulateHit, Take, Loot, UseItem, UseMob,
     StartVideo, StopVideo, Menu, KeyDown, KeyUp, MouseMove, MouseWheel, InventorySelect, InventorySelected,
     LoadingShot, Type, Text, WorldReady, Camera, ResetCamera, Hud, HitHero, Face, ReleaseKeys, Live, CommandCard,
-    SkipLine, VirtualMouse
+    SkipLine, VirtualMouse, SaveSlots, Overlay
 };
 
 using CameraPose = std::array<float, 7>;
@@ -33,6 +34,7 @@ struct Command {
     DamageType damageType = DamageType::Edge;
     bool video = true;
     std::vector<std::array<int, 2>> deltas{};
+    Label label{};
 };
 
 struct Reply {

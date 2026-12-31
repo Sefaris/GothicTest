@@ -109,7 +109,7 @@ With GothicTest 0.1.1-build.8 and runner 0.1.6 or later, use `await game.menu.op
 
 With GothicTest 0.1.4 and runner 0.1.8 or later, `await game.menu.journal()` opens the native journal. Use UP and DOWN to navigate, ENTER to open a list or topic and ESC to return. Inspect `game.menuState?.journal` or take a screenshot at any level. In Options, LEFT and RIGHT adjust the selected choice or slider.
 
-Use `await game.saveSlot(10)` to write a checkpoint to disk. Reserve an empty slot on your test copy. The bridge only replaces saves titled `GothicTest slot N` in the matching slot.
+With GothicTest 0.1.25 and [runner 0.1.27](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.27), inspect `await game.saveSlots()` on your dedicated copy. `await game.saveSlot(10)` now requires an empty regular slot, even for an earlier test save. Use `await game.saveSlot(10, { overwrite: true })` only for a slot you own and intend to replace. [Protocol details](docs/protocol.md#regular-saves-and-labels) cover Live checkpoints, in-session restart and gameplay labels. Close the game before replacing the DLL.
 
 ## Troubleshooting
 

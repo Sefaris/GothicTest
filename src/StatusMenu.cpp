@@ -150,7 +150,7 @@ void Session::statusLoop(zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int fram
                 deferred_ = std::move(command);
                 return;
             case Action::Key: case Action::KeyDown: case Action::KeyUp: case Action::ReleaseKeys:
-            case Action::Advance: case Action::CommandCard:
+            case Action::Advance: case Action::CommandCard: case Action::Overlay: case Action::SaveSlots:
             case Action::Shot: case Action::StartVideo: case Action::StopVideo:
             case Action::State: case Action::Npc: case Action::Global: case Action::Item:
                 reply = run(command);

@@ -31,6 +31,29 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "overlay") {
+        Command result{Action::Overlay, arg};
+        if (arg == "clear" && count.empty()) return result;
+        auto& label = result.label;
+        if (count.empty() || count.size() > 16 ||
+            count.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos)
+            throw std::invalid_argument("Invalid overlay ID");
+        label.id = count;
+        if (arg == "remove" && !(input >> extra)) return result;
+        std::string x, y, ttl, rgb;
+        if (arg != "set" || !(input >> x >> y >> ttl >> rgb) || rgb.size() != 6 ||
+            rgb.find_first_not_of("0123456789ABCDEFabcdef") != std::string::npos || input.get() != ' ')
+            throw std::invalid_argument("Expected overlay set ID X Y TTL RRGGBB TEXT");
+        label.x = number(x, 0, 100);
+        label.y = number(y, 0, 100);
+        label.ttl = number(ttl, 0, 600000);
+        label.rgb = std::stoul(rgb, nullptr, 16);
+        std::getline(input, label.text, '\0');
+        if (!input.eof() || label.text.size() > 64 || label.text.find_first_not_of(' ') == std::string::npos ||
+            std::any_of(label.text.begin(), label.text.end(), [](unsigned char ch) { return ch < 32 || ch == 127; }))
+            throw std::invalid_argument("Expected printable overlay text up to 64 UTF-8 bytes");
+        return result;
+    }
     if (op == "virtualmouse") {
         if (arg != "world" && arg != "menu" && arg != "paused")
             throw std::invalid_argument("Expected virtual mouse surface world, menu or paused");
@@ -228,6 +251,7 @@ Command parse(const std::string& line) {
         validate(arg);
         return {Action::SetGlobal, arg, number(count, INT32_MIN, INT32_MAX)};
     }
+    if (op == "save" && count == "overwrite") return {Action::Save, count, number(arg, 1, 20)};
     if (!count.empty()) throw std::invalid_argument("Unexpected argument");
     if (op == "type" || op == "text") {
         if (arg.empty() || arg.size() % 2)
@@ -281,6 +305,7 @@ Command parse(const std::string& line) {
     if (op == "resettrade") return {Action::TradeReset};
     if (op == "closetrade") return {Action::TradeClose};
     if (op == "newgame") return {Action::NewGame};
+    if (op == "saveslots") return {Action::SaveSlots};
     if (op == "shot") return {Action::Shot};
     if (op == "stopvideo") return {Action::StopVideo};
     if (op == "state") return {Action::State};

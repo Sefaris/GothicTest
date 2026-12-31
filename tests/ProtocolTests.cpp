@@ -281,6 +281,21 @@ int main() {
         !buffer.take(command) || command != "load 1" ||
         !buffer.take(command) || command != "state" || buffer.take(command) ||
         !buffer.append("vance 2\n") || !buffer.take(command) || command != "advance 2") return 3;
+    const auto demo = parse("overlay set name 100 0 2000 ff0033 Zażółć | quit");
+    if (demo.label.text != "Zażółć | quit" || demo.label.rgb != 0xff0033 ||
+        demo.label.x != 100 || demo.label.ttl != 2000) return 101;
+    Labels labels;
+    const auto now = Labels::Clock::now();
+    labels.update(demo.label, now);
+    const auto pinned = parse("overlay set pinned 0 0 0 000000 alias").label;
+    labels.update(pinned, now);
+    labels.update(pinned, now);
+    if (labels.visible(now).size() != 2 || labels.visible(now+std::chrono::seconds(2)).size()!=1) return 102;
+    labels.update(parse("overlay remove pinned").label, now);
+    if (!labels.visible(now).empty()) return 103;
+    labels.update(pinned, now);
+    labels.update(parse("overlay clear").label, now);
+    if (!labels.visible(now).empty()) return 104;
     const std::string full(maxCommandBytes, 'x');
     if (!buffer.append(full) || !buffer.append("\n") || !buffer.take(command) || command != full ||
         !buffer.append(full) || buffer.append("x\n")) return 4;
@@ -311,7 +326,9 @@ int main() {
     const auto menuMotion = parse("menu mousemove -10 15");
     if (menuMotion.action != Action::Menu || menuMotion.x != -10 || menuMotion.z != 15 || menuMotion.number != 1) return 73;
     if (parse("save 1").action != Action::Save || parse("save 1").number != 1 ||
-        parse("save 20").number != 20) return 21;
+        parse("save 20").number != 20 || !parse("save 20").name.empty() ||
+        parse("save 20 overwrite").name != "overwrite" ||
+        parse("saveslots").action != Action::SaveSlots) return 21;
     if (parse("newgame").action != Action::NewGame || parse("load 20").number != 20 || parse("advance 1").action != Action::Advance ||
         parse("vob FLAG_01").action != Action::Vob || parse("vob FLAG_01").name != "FLAG_01" ||
         parse("npc PC_HERO").name != "PC_HERO" || parse("key SPACE 2").number != 2 ||
@@ -349,6 +366,10 @@ int main() {
                        "startvideo 1-x 40 audio-only extra",
                        "sense", "sense scan all 1500 120 20 0 extra",
                        "save", "save 0", "save 21", "save -1", "save 2x", "save 1 2",
+                       "save 20 overwrite now", "save 1 yes", "save 0 overwrite", "saveslots 1",
+                       "overlay clear x", "overlay remove x y", "overlay set ! 0 0 1 000000 no",
+                       "overlay set a 101 0 0 000000 x", "overlay set a 0 -1 0 000000 x",
+                       "overlay set a 0 0 600001 000000 x", "overlay set a 0 0 0 000000 a\nquit",
                        "advance 1 1", "state 1", "npc A.B", "global A;B", "shot ../x", "write 1",
                        "startvideo", "startvideo 1-/file 40", "startvideo 1-.. 60",
                        "startvideo 1-x 61", "startvideo CON 60", "stopvideo x",

@@ -33,5 +33,11 @@ BOOL WINAPI ignoreBlock(BOOL value) { return testSession() ? TRUE : block(value)
 } // namespace
 
 namespace gothicTest {
-bool testMouseSession() { return testSession(); }
+bool testMouseSession() {
+    // VirtualMouse is exclusive to classic tests. Do not register its device
+    // hooks alongside the native Live world lifecycle callbacks.
+    char live[2]{};
+    return testSession() &&
+        !(GetEnvironmentVariableA("GOTHIC_TEST_LIVE", live, 2) == 1 && live[0] == '1');
+}
 }

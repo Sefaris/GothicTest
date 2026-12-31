@@ -2,6 +2,16 @@
 
 The bridge runs inside the game. A client starts a fresh process, connects to it through a local Windows named pipe and sends one command at a time. The TypeScript runner implements this protocol.
 
+## Regular saves and labels
+
+GothicTest 0.1.25 advertises `saveSlots` and `debugOverlay`. `saveslots` lists one-based regular slots, excluding quicksave. Each row has `slot`, `occupied`, `consistent`, `revision` and any available title, world, date, game clock, play time and compatibility. The revision is an opaque size and modification-time stamp. The bridge checks the save manager and local slot directory. A missing file, an orphaned directory or a different title blocks writing. Do not edit save directories during a session. Reopen the profile to rebuild a stale manager.
+
+`save SLOT` and Live `sense checkpoint SLOT` require an empty slot. Append the single literal `overwrite` to replace the specified regular slot, including a non-test save. This is destructive. Old titles no longer grant implicit permission. The reply includes `savedSlot` after the native write, a fresh manager lookup and a check of the matching header and changed file stamp. A failed verification can follow a partial write. Inspect before retrying. Use a disposable profile with one writer.
+
+Live `newgame` reuses the existing native game manager path. The owner releases input, invalidates interaction state and verifies a new generation and playable frame. It never writes a slot. The command starts the profile's initial world and bypasses custom title selectors. Close a blocking menu before retrying.
+
+`overlay set ID X Y TTL RRGGBB TEXT`, `overlay remove ID` and `overlay clear` acknowledge with true. Up to eight IDs of 1–16 ASCII letters, digits, underscores or hyphens. X and Y range from 0 to 100 percent of available space. Lifetime is 0–600000 milliseconds, with 0 persistent until removed or disconnected. TEXT is at most 64 printable UTF-8 bytes representable in the active code page. Labels render in the gameplay view on the next frame using the current font. They can shift vertically to avoid another label or a command card. Labels that cannot fit are omitted. No screen object is retained across frames.
+
 ## Virtual mouse for foreground tests
 
 The optional protocol 1 command is `virtualmouse SURFACE move DX DY`, `virtualmouse SURFACE click` or `virtualmouse SURFACE drag DX DY [DX DY ...]`. SURFACE is `world`, `menu` (current native menu) or `paused` (game-owned pause outside native menus). Motion is signed 16-bit. A left drag has one to six motion pairs and stationary down/up renders. These are poll samples only. No desktop events or logical action dispatch are generated.
@@ -183,7 +193,7 @@ These are ZenGin values. A replacement renderer can bypass the engine's alpha po
 | Command | Result or behavior |
 | --- | --- |
 | `newgame` | Read the initial world from the active profile and start a fresh session. |
-| `save SLOT` | Save the loaded game to slot 1–15 (Gothic I) or 1–20 (Gothic II) and return the current state without resetting the frame counter. Requires a living, conscious hero outside dialogue, inventory and pause. Only empty slots and saves titled `GothicTest slot N` for that slot can be written. |
+| `save SLOT [overwrite]` | Save to slot 1–15 (Gothic I) or 1–20 (Gothic II) without resetting the frame counter. Requires a living, conscious hero outside dialogue, inventory and pause. Empty only by default. |
 | `load SLOT` | Load an existing save in slot 1–15 (Gothic I) or 1–20 (Gothic II). Both load operations reset the frame counter. |
 | `state` | Read the latest state without rendering another frame. |
 | `advance N` | Render 1–300 frames. |

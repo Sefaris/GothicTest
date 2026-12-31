@@ -1,4 +1,5 @@
 #include "Session.hpp"
+#include "SaveSlots.hpp"
 #include "ShutdownTrace.hpp"
 #include "Capture.hpp"
 #include "Channel.hpp"
@@ -31,18 +32,6 @@ public:
     FixedStep(const FixedStep&) = delete;
     FixedStep& operator=(const FixedStep&) = delete;
 };
-
-oCSavegameInfo* slotInfo(CGameManager& manager, int slot) {
-    auto* saves = manager.savegameManager;
-    if (!saves) throw std::runtime_error("Save manager unavailable");
-    // Slot zero is the quicksave. Gothic I may expose fewer slots than Gothic II.
-    const int count = saves->infoList.GetNumInList();
-    if (slot < 1 || slot >= count)
-        throw std::invalid_argument("Save slot unavailable in this game. Last slot: " + std::to_string(count - 1));
-    auto* entry = saves->GetSavegame(slot);
-    if (!entry || entry->m_SlotNr != slot) throw std::runtime_error("Save slot unavailable");
-    return entry;
-}
 
 void silenceGame() {
     if (zsound) zsound->SetMasterVolume(0.0f);
@@ -119,7 +108,7 @@ bool Session::serve() {
         GetEnvironmentVariableA("GOTHIC_TEST_PHYSICAL_MOUSE", mouse, 2) == 1 && mouse[0] == '1';
     channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
-        ",\"navigationCards\":true" +
+        ",\"navigationCards\":true,\"saveSlots\":true,\"debugOverlay\":true" +
         (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
         (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
@@ -339,25 +328,21 @@ void Session::load(int slot) {
     loaded_ = true;
 }
 
-void Session::save(int slot) {
-    if (inDialogue() || player->inventory2.IsOpen() || player->IsDead() ||
+Reply Session::save(int slot, bool overwrite) {
+    if (status_ || !menus_.empty() || (zCConsole::cur_console && zCConsole::cur_console->IsVisible()) ||
+        inDialogue() || trading() || player->inventory2.IsOpen() || player->IsDead() ||
         player->IsUnconscious() || ogame->inLoadSaveGame || ogame->IsOnPause())
         throw std::runtime_error("Save requires a living hero outside menus and dialogue");
 
-    auto* entry = slotInfo(manager_, slot);
-    const zSTRING title(zSTRING("GothicTest slot ") + zSTRING(slot));
-    if (entry->DoesSavegameExist() && !(entry->m_Name == title))
-        throw std::runtime_error("Slot contains a non-test save. Choose an empty slot");
-
-    entry->m_Name = title;
-    manager_.Write_Savegame(slot);
-    // The engine replaces slot information during a save. Reacquire it before checking.
-    auto* saved = slotInfo(manager_, slot);
-    if (!saved->DoesSavegameExist() || !(saved->m_Name == title))
-        throw std::runtime_error("Save failed");
+    const auto metadata = writeSlot(manager_, slot, overwrite);
+    auto result = modalState();
+    result.json.pop_back();
+    result.json += ",\"savedSlot\":" + metadata + "}";
+    return result;
 }
 
 Reply Session::run(const Command& command) {
+    if (command.action == Action::SaveSlots) return listSlots(manager_);
     if (command.action == Action::Live && command.name == "physicalmouse" && command.keys.size() == 1) {
         const bool active = updateMouse(command.keys.front());
         return {std::string("{\"physicalMouseActive\":") + (active ? "true}" : "false}")};
@@ -409,6 +394,9 @@ Reply Session::run(const Command& command) {
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::Overlay:
+        cards_.update(command.label);
+        return {"true"};
     case Action::State:
         if (externalClock_) return modalState();
         return inspect(command, frame_, alpha_, status_ != nullptr);
@@ -418,12 +406,11 @@ Reply Session::run(const Command& command) {
         return {"true"};
     case Action::Live:
         if (!externalClock_) throw std::runtime_error("Live session required");
-        if (command.name == "checkpoint" && command.keys.size() == 1) {
+        if (command.name == "checkpoint") {
+            if (command.keys.size() != 1 && (command.keys.size() != 2 || command.keys[1] != "overwrite"))
+                throw std::invalid_argument("Expected checkpoint slot [overwrite]");
             const int slot = liveNumber(command.keys[0], 1, 20);
-            if (slotInfo(manager_, slot)->DoesSavegameExist())
-                throw std::runtime_error("Checkpoint requires an empty regular slot");
-            save(slot);
-            break;
+            return save(slot, command.keys.size() == 2);
         }
         return liveWorld_.run(command, frame_);
     case Action::Face:
@@ -432,7 +419,7 @@ Reply Session::run(const Command& command) {
     case Action::ReleaseKeys:
         held_.clear();
         return {"true"};
-    case Action::Save: save(command.number); break;
+    case Action::Save: return save(command.number, command.name == "overwrite");
     case Action::LoadingShot:
     case Action::Shot: {
         if (!capture_) throw std::runtime_error("Screenshots disabled for this run");

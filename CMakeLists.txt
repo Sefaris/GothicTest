@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(GothicTest VERSION 0.1.24 LANGUAGES C CXX)
+project(GothicTest VERSION 0.1.25 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
@@ -30,6 +30,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
     set(adapter_sources
         src/Plugin.cpp src/Engine.hpp src/WorldChange.hpp
         src/Session.cpp src/Session.hpp src/Playback.hpp src/TitleMenu.cpp
+        src/SaveSlots.cpp src/SaveSlots.hpp src/SaveEvidence.hpp
         src/WorldView.cpp src/WorldView.hpp
         src/JournalMenu.cpp src/JournalMenu.hpp src/StatusMenu.cpp
         src/Inspect.cpp src/Inspect.hpp src/AlphaStats.hpp src/GameEncoding.hpp
@@ -37,7 +38,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
         src/LiveWorld.cpp src/LiveWorld.hpp src/LivePassage.cpp src/LiveHits.hpp src/LiveHits.cpp
         src/LiveItems.cpp src/LiveItems.hpp src/ItemPlacement.hpp src/WeaponState.hpp
         src/PhysicalMouse.hpp src/LocalGeometry.hpp
-        src/CommandCards.hpp src/CommandCards.cpp src/CardQueue.hpp
+        src/CommandCards.hpp src/CommandCards.cpp src/CardQueue.hpp src/Labels.hpp
         src/Waypoints.cpp src/Waypoints.hpp src/PathSearch.hpp
         src/LiveInteraction.cpp src/LiveInteraction.hpp
         src/LiveEvents.cpp src/LiveEvents.hpp src/DialogueTape.hpp src/PlayerActions.cpp
@@ -87,7 +88,7 @@ if(BUILD_TESTING)
         target_compile_options(GothicProtocolTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME GothicProtocol COMMAND GothicProtocolTests)
-    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse)
+    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse SaveEvidence)
         set(target Gothic${feature}Tests)
         add_executable(${target} tests/${feature}Tests.cpp)
         target_include_directories(${target} PRIVATE src)

@@ -75,7 +75,7 @@ private:
     void closeMenus();
     void load(int slot);
     void closeWorldPanels();
-    void save(int slot);
+    Reply save(int slot, bool overwrite);
     void advance(int count);
 };
 

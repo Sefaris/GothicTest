@@ -1,4 +1,5 @@
 #include "CommandCards.hpp"
+#include "Input.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -33,11 +34,27 @@ void CommandCards::push(const std::string& label) {
     queue_.push(label, CardQueue::Clock::now());
 }
 
+void CommandCards::update(Label label) {
+    if (!label.text.empty()) {
+        const auto wide = decodeText(label.text);
+        const auto code = gameCodePage();
+        const auto page = code == CP_ACP ? GetACP() : code;
+        BOOL lossy = FALSE;
+        char bytes[128]{};
+        const int n = WideCharToMultiByte(page, page == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS,
+            wide.data(), int(wide.size()), bytes, sizeof bytes, nullptr, page == CP_UTF8 ? nullptr : &lossy);
+        if (!n || lossy) throw std::invalid_argument("Overlay text unavailable in the game code page");
+        label.text.assign(bytes, n);
+    }
+    labels_.update(std::move(label), Labels::Clock::now());
+}
+
 std::vector<std::unique_ptr<zCView>> CommandCards::views() {
     std::vector<std::unique_ptr<zCView>> items;
     const auto now = CardQueue::Clock::now();
     const auto& cards = queue_.visible(now);
-    if (cards.empty() || !screen || !screen->GetFont()) return items;
+    const auto& labels = labels_.visible(now);
+    if ((cards.empty() && labels.empty()) || !screen || !screen->GetFont()) return items;
     const auto age = [&](const CardQueue::Card& c) { return std::chrono::duration<float>(now - c.start).count(); };
     auto* font = screen->GetFont();
     const int h = font->GetFontY();
@@ -78,6 +95,38 @@ std::vector<std::unique_ptr<zCView>> CommandCards::views() {
         panel->CreateText(panel->anx(badge + pad), panel->any(pad), zSTRING(label.c_str()), 0, ivory, FALSE, TRUE);
         items.push_back(std::move(panel));
         y += int((h + 2 * pad + 4) * (t > 2.8f ? k : 1.f));
+    }
+    // Keep labels clear of the command stack. Each lives for this render only.
+    const int margin = 6;
+    const int maxY = screen->psizey - h - 2*margin;
+    std::vector<RECT> occupied;
+    if (!items.empty()) occupied.push_back({0, screen->psizey*17/100, screen->psizex/2, y + pad});
+    for (const auto& entry : labels) {
+        const auto& label = entry.value;
+        const zSTRING value(label.text.c_str());
+        const int width = font->GetFontX(value);
+        const int maxX = screen->psizex - width - 2*margin;
+        if (width <= 0 || maxX < 0 || maxY < 0) continue;
+        const int left = margin + label.x * maxX / 100;
+        const int top = margin + label.y * maxY / 100;
+        for (int i = 0; i <= 18; ++i) {
+            const int row = top + (i % 2 ? (i + 1)/2 : -i/2) * (h + 3);
+            if (row < margin || row > margin + maxY) continue;
+            RECT box{left, row, left + width, row + h};
+            if (std::any_of(occupied.begin(), occupied.end(), [&](const RECT& r) {
+                RECT overlap{};
+                return IntersectRect(&overlap, &r, &box) != FALSE;
+            })) continue;
+            auto view = std::make_unique<zCView>(0, 0, 8191, 8191);
+            screen->InsertItem(view.get());
+            view->SetFont(font);
+            const unsigned rgb = label.rgb;
+            zCOLOR color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+            view->CreateText(view->anx(left), view->any(row), value, 0, color, FALSE, TRUE);
+            occupied.push_back(box);
+            items.push_back(std::move(view));
+            break;
+        }
     }
     return items;
 }

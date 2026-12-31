@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.25](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.25) — 2026-12-31
+
+Pair with [runner 0.1.27](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.27).
+
+- Inspect regular save slots and verify writes against fresh game manager metadata and save files. Both classic and Live saves require an empty slot unless replacement is explicit. This also protects earlier test saves.
+- Use the native world entry path for Live restarts and check the new generation.
+- Set, replace and remove up to eight named gameplay labels independently of command cards.
+- Keep classic virtual mouse device hooks out of Live. The same Gothic I test copy that failed during Live startup with 0.1.24 completed both a fresh start and a checkpoint restore after this change.
+
 ## [0.1.24](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.24) — 2026-12-30
 
 - Add `virtualmouse` on protocol 1 for [runner 0.1.26](https://www.npmjs.com/package/@sefaris/gothic-e2e-tests/v/0.1.26). A foreground classic test can offer signed movement, left clicks and drags to polling clients during gameplay, a native menu or a paused view outside menus.
