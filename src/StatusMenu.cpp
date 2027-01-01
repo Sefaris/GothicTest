@@ -124,7 +124,11 @@ Reply Session::modalState() {
     if (externalClock_ && LiveWorld::generation()) {
         const auto doc = documentState();
         reply.json.pop_back();
-        reply.json += ",\"document\":" + doc.json + "}";
+        // Public engine indicators only. A custom panel can hide the HUD
+        // even after the frame pump has resumed the world.
+        reply.json += ",\"document\":" + doc.json + ",\"worldView\":{\"paused\":" +
+            (ogame->IsOnPause() ? "true" : "false") + ",\"showPlayerStatus\":" +
+            (ogame->GetShowPlayerStatus() ? "true" : "false") + "}}";
     }
     if (log && zCMenu::GetActive() == status_) {
         const auto view = inspectMenu(static_cast<oCMenu_Log*>(status_), journalFocus_);

@@ -181,6 +181,7 @@ Reply probe(const Command& c) {
 }
 
 void LiveWorld::reset() {
+    lootPane_ = {};
     guard_.clear();
     events.reset();
     known_.clear();
@@ -226,6 +227,11 @@ void LiveWorld::frame(int tick) {
     observeHits(tick);
     interaction_.frame();
     if (!world_ || world_ != ogame->GetWorld()) return;
+    if (lootPane_.tracking() && player && !ogame->inLoadSaveGame) {
+        const auto pane = externalPane(oCItemContainer::contList.next,
+            static_cast<oCItemContainer*>(&player->inventory2));
+        lootPane_.observe(pane.view, pane.ambiguous);
+    }
     if (heroStrike_.id && player) trackStrike(player, heroStrike_, attackSerial_, tick);
     if (!trackingNpc_ && trackedSerial_ == attackSerial_) return;
     trackingNpc_ = false;

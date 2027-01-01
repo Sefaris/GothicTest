@@ -90,6 +90,13 @@ int main() {
         corpse.open = extra.open = false;
         const auto closed = externalPane(&first, &hero);
         if (closed.view || closed.ambiguous) return 207;
+        LootPaneRevision revision;
+        const auto firstPane = revision.observe(&corpse, false);
+        if (!firstPane || !revision.tracking() || revision.observe(&corpse, false) != firstPane) return 214;
+        const auto swapped = revision.observe(&extra, false);
+        if (swapped == firstPane || revision.observe(nullptr, false) != swapped || revision.tracking()) return 215;
+        const auto reopened = revision.observe(&extra, false);
+        if (reopened == swapped || revision.observe(nullptr, true) == reopened || revision.tracking()) return 216;
         struct Actor {
             struct Inventory { Actor* owner; Actor* GetOwner() { return owner; } } inventory2;
             int* world;

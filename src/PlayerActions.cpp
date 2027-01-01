@@ -15,8 +15,13 @@ Reply LiveWorld::lootView(int tick, bool stamped) {
     const auto epoch = boundGeneration_;
     if (!world || (stamped && (!epoch || epoch != generation() || ogame->inLoadSaveGame)))
         throw std::runtime_error("Loot generation unavailable");
+    // Find the actual pane independently of focus or past interaction.
+    const auto external = externalPane(oCItemContainer::contList.next,
+        static_cast<oCItemContainer*>(&player->inventory2));
+    auto* pane = external.view;
     const auto stamp = ",\"tick\":" + std::to_string(tick) + ",\"stateGeneration\":" +
-        (epoch ? std::to_string(epoch) : "null");
+        (epoch ? std::to_string(epoch) : "null") +
+        (stamped ? ",\"paneRevision\":" + std::to_string(lootPane_.observe(pane, external.ambiguous)) : "");
     auto finish = [&](std::string json) -> Reply {
         if (epoch != generation() || ogame->inLoadSaveGame || ogame->GetGameWorld() != world)
             throw std::runtime_error("Loot sample expired");
@@ -26,10 +31,6 @@ Reply LiveWorld::lootView(int tick, bool stamped) {
         return finish(stamped ? "{\"kind\":" + quote(unknown ? "unknown" : "closed") +
             ",\"source\":null" + stamp + "}" : "null");
     };
-    // First find the actual open view, independently of focus and interaction.
-    const auto external = externalPane(oCItemContainer::contList.next,
-        static_cast<oCItemContainer*>(&player->inventory2));
-    auto* pane = external.view;
     if (inDialogue() || external.ambiguous) return absent(true);
     if (!pane) return absent(false);
 

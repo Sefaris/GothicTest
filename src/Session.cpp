@@ -116,7 +116,7 @@ bool Session::serve() {
         ",\"navigationCards\":true,\"saveSlots\":true,\"debugOverlay\":true" +
         (npcFrames_ ? ",\"npcFrame\":1" : "") +
         (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
-        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true,\"lootSource\":1" : "") +
+        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true,\"lootSource\":1,\"worldView\":1" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {

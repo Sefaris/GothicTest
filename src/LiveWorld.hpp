@@ -5,6 +5,7 @@
 #include "LiveHits.hpp"
 #include "LiveEvents.hpp"
 #include "LiveGeneration.hpp"
+#include "Plunder.hpp"
 #include "LiveStory.hpp"
 #include "Protocol.hpp"
 #include <unordered_map>
@@ -45,6 +46,7 @@ private:
     std::string id(GT_API::zCVob* vob);
     GT_API::zCVob* resolve(const std::string& name);
     void observeHits(int tick);
+    LootPaneRevision lootPane_;
     Reply lootView(int tick, bool stamped);
     Reply observe(const Command&, int tick);
     Reply entity(const Command&, int tick);

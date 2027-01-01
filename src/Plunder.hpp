@@ -2,6 +2,22 @@
 
 namespace gothicTest {
 
+// A revision distinguishes observed pane changes, never an owner. Retain the
+// last number on closure so a replacement followed by closure cannot match.
+// The comparison key is private and is never dereferenced.
+class LootPaneRevision {
+    const void* pane_ = nullptr;
+    unsigned serial_ = 0;
+public:
+    bool tracking() const noexcept { return pane_ != nullptr; }
+    unsigned observe(const void* pane, bool ambiguous) noexcept {
+        if (ambiguous || (pane && pane != pane_))
+            serial_ = serial_ == 2147483647u ? 1u : serial_ + 1u;
+        pane_ = ambiguous ? nullptr : pane;
+        return serial_;
+    }
+};
+
 // Distinguish no external pane from several competing views. Only the
 // former can be closure evidence after taking the last stack.
 template<class Pane>
