@@ -127,10 +127,12 @@ Reply Session::modalState() {
         const auto generation = LiveWorld::generation();
         const auto input = status_ ? 0u : publicModal_.current(generation, frame_);
         reply.json += ",\"publicModal\":";
+        const bool scopedBack = input == 3 && scopedModalBackAllowed();
         if (!input) reply.json += "null";
         else reply.json += "{\"tick\":" + std::to_string(frame_) +
             ",\"stateGeneration\":" + std::to_string(generation) +
-            ",\"backKey\":" + (input == 2 ? "\"esc\"" : "null") + "}";
+            ",\"backKey\":" + (input == 2 || scopedBack ? "\"esc\"" : "null") +
+            (scopedBack ? ",\"backMethod\":\"scoped\"" : "") + "}";
         // HUD visibility is independent of input ownership.
         reply.json += ",\"document\":" + doc.json + ",\"worldView\":{\"paused\":" +
             (ogame->IsOnPause() ? "true" : "false") + ",\"showPlayerStatus\":" +

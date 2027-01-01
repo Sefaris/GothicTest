@@ -6,6 +6,12 @@
 extern "C" __declspec(dllexport) void __cdecl GothicTest_ReportModalV1(unsigned input) noexcept {
     gothicTest::PublicModal::report(input);
 }
+extern "C" __declspec(dllexport) void __cdecl GothicTest_ReportModalBackV1(const void* provider) noexcept {
+    gothicTest::PublicModal::reportScopedBack(provider);
+}
+extern "C" __declspec(dllexport) unsigned __cdecl GothicTest_TakeModalBackV1(const void* provider) noexcept {
+    return gothicTest::PublicModal::takeBack(provider) ? 1u : 0u;
+}
 extern "C" __declspec(dllexport) unsigned __cdecl GothicTest_HasVirtualPointerV1() noexcept {
     return gothicTest::PublicPointer::armed() ? 1u : 0u;
 }

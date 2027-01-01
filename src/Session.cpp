@@ -239,7 +239,7 @@ void Session::advance(int count) {
             auto cards = cards_.views();
             if (status_) status_->Render();
             else {
-                PublicModal::Render modal(publicModal_, liveEvents ? LiveWorld::generation() : 0, frame_ + i + 1);
+                PublicModal::Render modal(publicModal_, liveEvents ? LiveWorld::generation() : 0, frame_ + i + 1, pendingModalBack_);
                 PublicFixture::Render fixture(pendingFixture_);
                 view_.render();
                 alpha_ = readAlphaStats();
@@ -395,6 +395,17 @@ Reply Session::save(int slot, bool overwrite) {
     return result;
 }
 
+bool Session::scopedModalBackAllowed() const {
+    DWORD pid = 0;
+    return externalClock_ && testMouseSession() && hWndApp && IsWindow(hWndApp) && !IsIconic(hWndApp) &&
+        GetWindowThreadProcessId(hWndApp, &pid) && pid == GetCurrentProcessId() && loaded_ && ogame && player &&
+        !status_ && menus_.empty() && !journal_ && held_.empty() && !physicalMouse_.requested() &&
+        !pendingFixture_ && !pendingModalBack_ && !video_ && !inDialogue() && !trading() &&
+        !player->inventory2.IsOpen() && !player->IsDead() && !player->IsUnconscious() &&
+        !ogame->inLoadSaveGame && !ogame->IsOnPause() && !observeDocument().open &&
+        !zCMenu::GetActive() && !(zCConsole::cur_console && zCConsole::cur_console->IsVisible());
+}
+
 Reply Session::testFixture(const Command& command) {
     if (!fixtureAllowed_ || !validFixtureName(command.name))
         throw std::runtime_error("Test fixture requires an explicitly opted-in bridge session");
@@ -491,6 +502,31 @@ Reply Session::run(const Command& command) {
     case Action::Live:
         if (!externalClock_) throw std::runtime_error("Live session required");
         if (command.name == "document" && command.keys.empty()) return documentState();
+        if (command.name == "modalback") {
+            if (command.keys.size() != 2) throw std::invalid_argument("Expected modalback generation tick");
+            const unsigned generation = liveNumber(command.keys[0], 1, 2147483647);
+            const int tick = liveNumber(command.keys[1], 0, 2147483646);
+            PublicModal::Back back;
+            if (generation != LiveWorld::generation() || tick != frame_ || !scopedModalBackAllowed() ||
+                !publicModal_.armBack(back, generation, tick))
+                throw std::runtime_error("Scoped modal Back unavailable or stale");
+            auto* const world = ogame->GetGameWorld();
+            auto* const hero = player;
+            {
+                struct Clear { PublicModal::Back*& target; ~Clear() { target = nullptr; } } clear{pendingModalBack_};
+                pendingModalBack_ = &back;
+                advance(1);
+            }
+            if (!back.consumed || generation != LiveWorld::generation() || frame_ != tick + 1 ||
+                !ogame || ogame->GetGameWorld() != world || player != hero)
+                throw std::runtime_error("Scoped modal Back not consumed or state changed; observe current state");
+            auto reply = modalState();
+            reply.json.pop_back();
+            reply.json += ",\"modalBack\":{\"consumed\":true,\"proof\":false,\"stateGeneration\":" +
+                std::to_string(generation) + ",\"fromTick\":" + std::to_string(tick) +
+                ",\"tick\":" + std::to_string(frame_) + "}}";
+            return reply;
+        }
         if (command.name == "documentclose") {
             if (command.keys.size() != 3) throw std::invalid_argument("Expected documentclose revision generation tick");
             const unsigned revision = liveNumber(command.keys[0], 1, 2147483647);

@@ -47,6 +47,8 @@ private:
     Reply documentState();
     DocumentRevision documentRevision_;
     PublicModal publicModal_;
+    PublicModal::Back* pendingModalBack_ = nullptr;
+    bool scopedModalBackAllowed() const;
     void statusLoop(GT_API::zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int frames);
     bool loaded_ = false;
     bool capture_ = true;
