@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Expose explicitly opted-in owned Live virtual-pointer and named fixture contracts. Add scoped per-render Back dispatch through a cooperating panel's normal handler; receipt proves consumption, never closure.
+
+Preserve raw capture evidence while marking the known hidden-system-DirectDraw uniform-world-frame path and uncertain provenance as diagnostic-only.
+
+
 Expose an optional per-render public modal report and enabled Live screenshot capture independently of HUD visibility.
 
 Keep tracking loot panel replacements between closed samples until world reset.
