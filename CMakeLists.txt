@@ -33,7 +33,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
         src/SaveSlots.cpp src/SaveSlots.hpp src/SaveEvidence.hpp
         src/WorldView.cpp src/WorldView.hpp
         src/JournalMenu.cpp src/JournalMenu.hpp src/StatusMenu.cpp
-        src/Inspect.cpp src/Inspect.hpp src/AlphaStats.hpp src/GameEncoding.hpp
+        src/Inspect.cpp src/Inspect.hpp src/NpcFrame.cpp src/Appearance.cpp src/Observation.hpp src/AlphaStats.hpp src/GameEncoding.hpp
         src/LiveCombat.cpp src/LiveCombat.hpp src/AttackWindow.hpp
         src/LiveWorld.cpp src/LiveWorld.hpp src/LivePassage.cpp src/LiveHits.hpp src/LiveHits.cpp
         src/LiveItems.cpp src/LiveItems.hpp src/ItemPlacement.hpp src/WeaponState.hpp
@@ -75,6 +75,9 @@ if(GOTHICTEST_BUILD_PLUGIN)
     target_compile_options(GothicTest PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/wd4005>")
     target_link_libraries(GothicTest PRIVATE union mfplat mfreadwrite mfuuid ole32 mmdevapi delayimp)
     target_link_options(GothicTest PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:mmdevapi.dll)
+    foreach(adapter GothicTest GothicTestClassic)
+        target_compile_definitions(${adapter} PRIVATE GT_BRIDGE_VERSION="${PROJECT_VERSION}")
+    endforeach()
     install(TARGETS GothicTest RUNTIME DESTINATION .)
 endif()
 
@@ -88,7 +91,7 @@ if(BUILD_TESTING)
         target_compile_options(GothicProtocolTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME GothicProtocol COMMAND GothicProtocolTests)
-    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse SaveEvidence MobSafety)
+    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse SaveEvidence MobSafety Observation)
         set(target Gothic${feature}Tests)
         add_executable(${target} tests/${feature}Tests.cpp)
         target_include_directories(${target} PRIVATE src)

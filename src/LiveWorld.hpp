@@ -23,6 +23,7 @@ public:
     void bind();
     void frame(int tick);
     bool skipLine() { return interaction_.skip(); }
+    Reply npcFrame(const Command&, int frame);
     Reply run(const Command& command, int tick);
 private:
     // These are comparison keys only. Never dereference a cached address.

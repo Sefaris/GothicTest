@@ -31,6 +31,19 @@ Command parse(const std::string& line) {
     std::istringstream input(line);
     std::string op, arg, count, extra;
     input >> op >> arg >> count;
+    if (op == "npcframe") {
+        Command result{Action::NpcFrame};
+        const auto add = [&](const std::string& key) {
+            validate(key);
+            if (std::find(result.keys.begin(), result.keys.end(), key) != result.keys.end())
+                throw std::invalid_argument("Duplicate NPC instance");
+            result.keys.push_back(key);
+        };
+        add(arg);
+        if (!count.empty()) add(count);
+        while (input >> extra) add(extra);
+        return result;
+    }
     if (op == "overlay") {
         Command result{Action::Overlay, arg};
         if (arg == "clear" && count.empty()) return result;

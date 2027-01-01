@@ -8,7 +8,7 @@ namespace {
 LiveGeneration lifecycle;
 bool installed = false;
 
-// Only installed by the matching Live session. Observe manual and scripted
+// Only installed by a matching Live or observation session. Observe manual and scripted
 // transitions too, including a reload which reuses the same zCWorld object.
 template<unsigned long Address, class Result, class... Args>
 struct Boundary {

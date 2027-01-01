@@ -180,7 +180,23 @@ void itemSlots(std::ostream& out, oCNpc* npc) {
     out << '}';
 }
 
-void stats(std::ostream& out, oCNpc* npc) {
+oCItem* equippedBelt(oCNpc* npc) {
+#ifndef GOTHICTEST_G1
+    oCItem* belt = nullptr;
+    for (auto* it = npc->inventory2.inventory.next; it; it = it->next) {
+        auto* item = it->data;
+        if (!item || !(item->flags & ITM_FLAG_BELT) || !(item->flags & ITM_FLAG_ACTIVE)) continue;
+        if (belt && belt != item) return nullptr;
+        belt = item;
+    }
+    return belt;
+#else
+    return nullptr;
+#endif
+}
+} // namespace
+
+void writeStats(std::ostream& out, oCNpc* npc, bool observation) {
     auto p = npc->GetPositionWorld();
     out << "{\"hp\":" << npc->attribute[NPC_ATR_HITPOINTS]
         << ",\"maxHp\":" << npc->attribute[NPC_ATR_HITPOINTSMAX]
@@ -222,15 +238,15 @@ void stats(std::ostream& out, oCNpc* npc) {
     writeAnimations(out, npc);
     out << ",\"slots\":";
     itemSlots(out, npc);
-    if (npc == player) {
-        auto* left = asItem(player->GetLeftHand());
-        auto* right = asItem(player->GetRightHand());
-        const int mode = player->GetWeaponMode();
+    if (npc == player || observation) {
+        auto* left = asItem(npc->GetLeftHand());
+        auto* right = asItem(npc->GetRightHand());
+        const int mode = npc->GetWeaponMode();
         static_assert(NPC_WEAPON_NONE == 0 && NPC_WEAPON_FIST == 1 && NPC_WEAPON_DAG == 2 &&
             NPC_WEAPON_1HS == 3 && NPC_WEAPON_2HS == 4 && NPC_WEAPON_BOW == 5 &&
             NPC_WEAPON_CBOW == 6 && NPC_WEAPON_MAG == 7, "Unsupported weapon modes");
-        auto* melee = player->GetEquippedMeleeWeapon();
-        auto* ranged = player->GetEquippedRangedWeapon();
+        auto* melee = npc->GetEquippedMeleeWeapon();
+        auto* ranged = npc->GetEquippedRangedWeapon();
         const auto weapons = weaponState(melee, ranged, left, right, mode, ITM_CAT_NF, ITM_CAT_FF);
         // Drawing a bow or crossbow leaves its equipment slot empty.
         if (!ranged && (mode == NPC_WEAPON_BOW || mode == NPC_WEAPON_CBOW)) {
@@ -246,7 +262,8 @@ void stats(std::ostream& out, oCNpc* npc) {
             << ",\"leftHand\":" << itemName(left)
             << ",\"rightHand\":" << itemName(right)
             << ",\"weaponMode\":" << mode
-            << ",\"armor\":" << itemName(player->GetEquippedArmor());
+            << ",\"armor\":" << itemName(npc->GetEquippedArmor())
+            << ",\"belt\":" << itemName(equippedBelt(npc));
     }
     {
         out << ",\"aivar\":[";
@@ -261,6 +278,7 @@ void stats(std::ostream& out, oCNpc* npc) {
     out << '}';
 }
 
+namespace {
 // Plugins can draw timed text in nested zCView instances. Read the attached
 // views between frames and keep no pointers across loads.
 void hud(std::ostream& out, zCView* view, int& count, int depth = 0) {
@@ -311,7 +329,7 @@ void state(std::ostream& out, int frame, const AlphaStats& alpha, bool character
         << ",\"dynamicCollision\":" << bool(player->collDetectionDynamic)
         << ",\"focus\":" << (focus ? text(focus->GetInstanceName()) : "null")
         << ",\"hero\":";
-    stats(out, player);
+    writeStats(out, player);
     out << ",\"hud\":[";
     int count = 0;
     hud(out, screen, count);
@@ -473,7 +491,7 @@ Reply inspect(const Command& command, int frame, const AlphaStats& alpha, bool c
                 for (auto node = ogame->GetGameWorld()->voblist_npcs->next; node; node = node->next) {
                     if (!node->data || node->data->GetInstance() != id) continue;
                     if (count++) out << ',';
-                    stats(out, node->data);
+                    writeStats(out, node->data);
                 }
                 out << ']';
             }

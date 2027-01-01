@@ -2,6 +2,34 @@
 
 The bridge runs inside the game. A client starts a fresh process, connects to it through a local Windows named pipe and sends one command at a time. The TypeScript runner implements this protocol.
 
+## Observation extensions (unreleased)
+
+The protocol stays at 1. The hello now reports `bridgeVersion` from the same CMake project version as the PE product resource, and `appearance: 1`. A version string alone cannot identify a local build. Classic runners set `GOTHIC_TEST_NPC_FRAME=1` in the test child. Only a connected classic test session with working lifecycle hooks advertises `npcFrame: 1`. Both Live policies reject this command. No ordinary game session receives a command endpoint.
+
+Send `npcframe GUARD_A GUARD_B` as one command (one or more distinct uppercase C_NPC instance symbols within 128 bytes). The game thread reads the current world without advancing. Unknown symbols are errors. An absent spawn yields no row and multiple spawns yield multiple rows. Example fragment with illustrative values, omitting the full character payload
+
+```json
+{
+  "schema": 1, "frame": 125, "world": "WORLD", "stateGeneration": 7,
+  "npcs": [{
+    "instance": "GUARD_A", "instanceId": 4312, "npcId": 61,
+    "runtimeId": "npc:3", "aiState": "ZS_SLEEP", "mobUse": "using",
+    "actualMob": {
+      "runtimeId": "mob:4", "vobName": "BED_A", "visual": "BEDHIGH",
+      "occupied": true, "state": 1, "targetState": 1
+    }
+  }]
+}
+```
+
+Each row also has `character` with the same stats, slots, animations and equipment as the hero snapshot. `instanceId` is the parser index and `npcId` is C_NPC.id. The current valid AI state's name can be null. The NPC must point at a current-world MOB that confirms `IsInteractingWith(npc)`. No pointer gives `none`. An inactive actor or unconfirmed pointer gives `unknown`. Both return `actualMob: null`. Occupancy and current/target state are independent engine readings. Visual and VOB names may be null. A reciprocal link alone cannot prove a settled pose.
+
+Scope runtime IDs to the connection, world and native generation. The runner adds a public session ID per transport. Reacquire after every load, including the same save. Classic state also includes `stateGeneration` with the capability. No engine address is serialized.
+
+Hero and classic frame equipment add `belt` for a single active G2 belt. An unavailable, ambiguous or absent belt and G1 return null. Existing weapon mode, hand slots, drawn weapon, G2 hit chances and G1 talent values retain their meanings.
+
+Visible Live NPCs add base `bodyState` and `appearance` with armor mesh and weapon visual names (`melee`, `ranged`, `drawn`). Unknown or unattached assets are null. No equipment script IDs, belt inventory or exact skill levels are added to Live NPC rows. Use the existing animation channels and weapon mode as evidence. `style` stays null without a validated visible variant.
+
 ## Regular saves and labels
 
 GothicTest 0.1.25 advertises `saveSlots` and `debugOverlay`. `saveslots` lists one-based regular slots, excluding quicksave. Each row has `slot`, `occupied`, `consistent`, `revision` and any available title, world, date, game clock, play time and compatibility. The revision is an opaque size and modification-time stamp. The bridge checks the save manager and local slot directory. A missing file, an orphaned directory or a different title blocks writing. Do not edit save directories during a session. Reopen the profile to rebuild a stale manager.

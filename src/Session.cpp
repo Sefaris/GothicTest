@@ -108,9 +108,13 @@ bool Session::serve() {
     char mouse[2]{};
     mouseAllowed_ = externalClock_ && visible_ && zinput &&
         GetEnvironmentVariableA("GOTHIC_TEST_PHYSICAL_MOUSE", mouse, 2) == 1 && mouse[0] == '1';
-    channel_.send({"{\"protocol\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
+    char observation[2]{};
+    npcFrames_ = !externalClock_ && GetEnvironmentVariableA("GOTHIC_TEST_NPC_FRAME", observation, 2) == 1 &&
+        observation[0] == '1' && LiveWorld::enableGeneration();
+    channel_.send({"{\"protocol\":1,\"bridgeVersion\":\"" GT_BRIDGE_VERSION "\",\"appearance\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
         ",\"navigationCards\":true,\"saveSlots\":true,\"debugOverlay\":true" +
+        (npcFrames_ ? ",\"npcFrame\":1" : "") +
         (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
         (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
@@ -272,7 +276,7 @@ void Session::load(int slot) {
     held_.clear();
     closeWorldPanels();
     beforePause_.reset();
-    if (externalClock_) LiveWorld::invalidate();
+    if (externalClock_ || npcFrames_) LiveWorld::invalidate();
     loaded_ = false;
     view_ = {};
     alpha_ = {};
@@ -396,7 +400,7 @@ Reply Session::run(const Command& command) {
                 command.recordLoading ? video_.get() : nullptr);
         load(command.number);
         if (pending) {
-            auto result = pending->finish(inspect({Action::State}, frame_, alpha_));
+            auto result = pending->finish(modalState());
             loading_ = std::move(pending);
             return result;
         }
@@ -408,8 +412,11 @@ Reply Session::run(const Command& command) {
     case Action::Overlay:
         cards_.update(command.label);
         return {"true"};
+    case Action::NpcFrame:
+        if (!npcFrames_ || externalClock_) throw std::runtime_error("Classic test observation required");
+        return liveWorld_.npcFrame(command, frame_);
     case Action::State:
-        if (externalClock_) return modalState();
+        if (externalClock_ || npcFrames_) return modalState();
         return inspect(command, frame_, alpha_, status_ != nullptr);
     case Action::CommandCard:
         if (!externalClock_) throw std::runtime_error("Live session required");

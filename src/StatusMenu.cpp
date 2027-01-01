@@ -116,7 +116,7 @@ Reply Session::modalState() {
         reply.json.pop_back();
         reply.json += physicalMouse_.requested() ? ",\"physicalMouseActive\":true}" : ",\"physicalMouseActive\":false}";
     }
-    if (externalClock_ && LiveWorld::generation()) {
+    if ((externalClock_ || npcFrames_) && LiveWorld::generation()) {
         liveWorld_.bind();
         reply.json.pop_back();
         reply.json += ",\"stateGeneration\":" + std::to_string(LiveWorld::generation()) + "}";

@@ -45,6 +45,7 @@ private:
     bool loaded_ = false;
     bool capture_ = true;
     bool visible_ = false;
+    bool npcFrames_ = false;
     bool externalClock_ = false;
     bool mouseAllowed_ = false;
     PhysicalMouse physicalMouse_;

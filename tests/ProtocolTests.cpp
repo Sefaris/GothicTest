@@ -20,6 +20,11 @@
 using namespace gothicTest;
 
 int main() {
+    const auto batch = parse("npcframe A B_1 C");
+    if (batch.action != Action::NpcFrame || batch.keys != std::vector<std::string>{"A", "B_1", "C"}) return 208;
+    for (auto line : {"npcframe", "npcframe A A", "npcframe A b", "npcframe A B C?"}) {
+        try { parse(line); return 209; } catch (const std::invalid_argument&) {}
+    }
     const auto sample = parse("virtualmouse paused move -32768 32767");
     if (sample.action != Action::VirtualMouse || sample.number || sample.name != "paused" ||
         sample.deltas.size() != 1 || sample.deltas[0][0] != -32768 || sample.deltas[0][1] != 32767) return 205;

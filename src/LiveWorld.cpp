@@ -106,6 +106,7 @@ void describe(std::ostream& out, zCVob* v, const std::string& id, bool seen, con
             << ",\"hostile\":" << bool(npc->IsHostile(player))
             << ",\"weaponMode\":" << npc->GetWeaponMode() << ",\"fighting\":" << bool(npc->enemy);
         writeFighter(out, npc, cursor, serial, tick);
+        if (seen) writeAppearance(out, npc);
         out << ",\"enemy\":" << (enemy.empty() ? "null" : quote(enemy))
             << ",\"target\":" << (npc->enemy == player ? quote("hero") : enemy.empty() ? "null" : quote(enemy))
             << ",\"targetDistance\":";
@@ -442,14 +443,9 @@ Reply LiveWorld::run(const Command& c, int tick) {
         const auto* ani = player->GetAnictrl();
         const bool standing = ani && player->GetAnictrl()->IsStanding() && (body & BS_MAX) == BS_STAND;
         auto* current = player->GetInteractMob();
-        oCMobInter* mob = nullptr;
-        if (current) for (auto it = ogame->GetGameWorld()->voblist->next; it; it = it->next) {
-            // Compare against a live world member before dereferencing the pointer.
-            if (it->data == current) { mob = it->data->CastTo<oCMobInter>(); break; }
-        }
-        const bool owns = mob && mob->IsInteractingWith(player);
-        const auto mobId = owns ? id(mob) : std::string{};
-        const bool known = owns && !mobId.empty();
+        auto* mob = currentMob(player, current);
+        const auto mobId = mob ? id(mob) : std::string{};
+        const bool known = mob && !mobId.empty();
         const bool settled = known && mob->GetModel() && player->GetModel() &&
             mob->state == mob->state_target && mob->IsInState(player, mob->state);
 #ifdef GOTHICTEST_G1
