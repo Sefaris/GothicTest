@@ -45,6 +45,7 @@ private:
     std::string id(GT_API::zCVob* vob);
     GT_API::zCVob* resolve(const std::string& name);
     void observeHits(int tick);
+    Reply lootView(int tick, bool stamped);
     Reply observe(const Command&, int tick);
     Reply entity(const Command&, int tick);
     Reply passage(const Command&, int tick);

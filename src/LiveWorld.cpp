@@ -516,7 +516,7 @@ Reply LiveWorld::run(const Command& c, int tick) {
     if (c.name == "history" && n == 2)
         return events.read(liveNumber(c.keys[0], 0, 2147483647), liveNumber(c.keys[1], 1, 100));
     if (c.name == "cursor" && !n) return liveInventoryCursor(tick);
-    if (c.name == "loot" && !n) return lootView();
+    if (c.name == "loot" && (!n || (n == 1 && c.keys[0] == "1"))) return lootView(tick, n != 0);
     if (c.name == "spell" && !n) return spellView(events);
     if (((c.name == "localwp" || c.name == "graph") && n == 2) ||
         (c.name == "localwp" && n == 3)) return waypointPage(c, tick);
@@ -562,7 +562,7 @@ Reply LiveWorld::run(const Command& c, int tick) {
     }
     if (c.name == "skip" && !n) return {skipLine() ? "true" : "false"};
     if (c.name == "interacting" && n == 1)
-        return {id(player->GetInteractMob()) == c.keys[0] ? "true" : "false"};
+        return {id(currentMob(player, player->GetInteractMob())) == c.keys[0] ? "true" : "false"};
     if (c.name == "journal" && n <= 1) return journal_.read(n ? c.keys[0] : "");
     if (c.name == "flags" && n == 1) return readFlags(c.keys[0]);
     if (c.name == "story" && !n) {

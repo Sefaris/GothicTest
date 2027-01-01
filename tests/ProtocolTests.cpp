@@ -84,6 +84,41 @@ int main() {
         corpse.open = true;
         hero.open = false;
         if (plunderPane(&first, &hero, true)) return 154;
+        hero.open = true;
+        extra.open = true;
+        if (!externalPane(&first, &hero).ambiguous) return 206;
+        corpse.open = extra.open = false;
+        const auto closed = externalPane(&first, &hero);
+        if (closed.view || closed.ambiguous) return 207;
+        struct Actor {
+            struct Inventory { Actor* owner; Actor* GetOwner() { return owner; } } inventory2;
+            int* world;
+            bool dead;
+            int* GetHomeWorld() { return world; }
+            bool IsDead() { return dead; }
+        };
+        struct Entry { Actor* data; Entry* next; };
+        int world = 1, other = 2;
+        Actor a{{nullptr}, &world, true}, b{{nullptr}, &world, true}, self{{nullptr}, &world, true};
+        Entry end{&b, nullptr}, start{&a, &end};
+        Actor::Inventory generic{&a}, steal{&b};
+        auto owner = [&](Actor::Inventory* view) {
+            return corpseOwner(&start, view, &steal, &self, &world);
+        };
+        if (owner(&generic) || owner(&steal) != &b) return 208;
+        struct Chest { Actor::Inventory* items; } chestA{&generic}, chestB{&b.inventory2};
+        if (!chestView(&generic, &chestA, &steal) || chestView(&generic, &chestB, &steal) ||
+            chestView(&generic, static_cast<Chest*>(nullptr), &steal)) return 213;
+        a.inventory2.owner = &b;
+        if (owner(&a.inventory2)) return 209;
+        a.inventory2.owner = &a;
+        if (owner(&a.inventory2) != &a) return 210;
+        a.dead = false;
+        b.world = &other;
+        if (owner(&a.inventory2) || owner(&steal)) return 211;
+        end.data = nullptr;
+        b.world = &world;
+        if (owner(&steal)) return 212;
         const auto key = parse("key ACTION_USE+RIGHT 1");
         if (key.keys.size() != 2 || key.keys[0] != "ACTION_USE" || key.keys[1] != "RIGHT") return 155;
         // An unbound physical digit must survive a separate arrow pulse.

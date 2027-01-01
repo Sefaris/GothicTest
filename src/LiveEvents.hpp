@@ -30,6 +30,5 @@ public:
     unsigned choice(int tick, const std::string& json, const std::string& receipt = {});
     Reply read(unsigned after, unsigned limit) const { return {tape_.read(after,limit)}; }
 };
-Reply lootView();
 Reply spellView(const LiveEvents& events);
 }

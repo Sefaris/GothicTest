@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Add optional Live `lootSource: 1` for verified open pane owners, stamped closure and explicit unknown state on both engines.
+
 Report the DLL product version and add an optional protocol 1 classic `npcframe` read with lifecycle checks. Expose active G2 belts for the hero and classic samples and visible model equipment in Live.
 
 ## 0.1.26 - 2026-12-31
