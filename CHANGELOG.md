@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Keep tracking loot panel replacements between closed samples until world reset.
+
 Expose Live pause and player HUD indicators under optional `worldView: 1`. Track observed loot pane replacements independently of owner verification.
 
 Add optional Live `lootSource: 1` for verified open pane owners, stamped closure and explicit unknown state on both engines.

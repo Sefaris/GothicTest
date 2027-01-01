@@ -9,7 +9,8 @@ class LootPaneRevision {
     const void* pane_ = nullptr;
     unsigned serial_ = 0;
 public:
-    bool tracking() const noexcept { return pane_ != nullptr; }
+    // Keep sampling through closed frames until LiveWorld::reset().
+    bool tracking() const noexcept { return serial_ != 0; }
     unsigned observe(const void* pane, bool ambiguous) noexcept {
         if (ambiguous || (pane && pane != pane_))
             serial_ = serial_ == 2147483647u ? 1u : serial_ + 1u;

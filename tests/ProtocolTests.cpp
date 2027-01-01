@@ -94,9 +94,20 @@ int main() {
         const auto firstPane = revision.observe(&corpse, false);
         if (!firstPane || !revision.tracking() || revision.observe(&corpse, false) != firstPane) return 214;
         const auto swapped = revision.observe(&extra, false);
-        if (swapped == firstPane || revision.observe(nullptr, false) != swapped || revision.tracking()) return 215;
+        if (swapped == firstPane || revision.observe(nullptr, false) != swapped || !revision.tracking()) return 215;
         const auto reopened = revision.observe(&extra, false);
-        if (reopened == swapped || revision.observe(nullptr, true) == reopened || revision.tracking()) return 216;
+        if (reopened == swapped || revision.observe(nullptr, true) == reopened || !revision.tracking()) return 216;
+        // Match LiveWorld::frame, including the gate between stamped reads.
+        revision = {};
+        if (revision.tracking() || revision.observe(nullptr, false)) return 217;
+        const auto initial = revision.observe(&corpse, false);
+        const auto frame = [&](Pane* pane) {
+            if (revision.tracking()) revision.observe(pane, false);
+        };
+        frame(nullptr);
+        frame(&extra);
+        frame(nullptr);
+        if (revision.observe(nullptr, false) == initial) return 218;
         struct Actor {
             struct Inventory { Actor* owner; Actor* GetOwner() { return owner; } } inventory2;
             int* world;
