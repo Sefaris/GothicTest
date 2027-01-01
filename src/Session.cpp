@@ -4,6 +4,8 @@
 #include "DocumentModalEngine.hpp"
 #include "ShutdownTrace.hpp"
 #include "Capture.hpp"
+#include "CaptureEvidence.hpp"
+#include <cwchar>
 #include "Channel.hpp"
 #include "DxCapture.hpp"
 #include "Dialogue.hpp"
@@ -34,6 +36,35 @@ public:
     FixedStep(const FixedStep&) = delete;
     FixedStep& operator=(const FixedStep&) = delete;
 };
+
+DdrawScope privateDdrawScope() {
+    // The launcher opts in only for a native Windows private desktop, not Wine.
+    wchar_t enabled[2]{}, session[40]{}, desk[80]{}, modulePath[MAX_PATH]{};
+    if (GetEnvironmentVariableW(L"GOTHIC_TEST_PRIVATE_WINDOWS_DESKTOP", enabled, 2) != 1 || enabled[0] != L'1')
+        return DdrawScope::Outside;
+    wchar_t candidate[2]{};
+    if (GetEnvironmentVariableW(L"GOTHIC_TEST_NATIVE_DDRAW_CANDIDATE", candidate, 2) != 1)
+        return DdrawScope::Unknown;
+    if (candidate[0] != L'1') return DdrawScope::Outside;
+    const auto length = GetEnvironmentVariableW(L"GOTHIC_TEST_SESSION", session, 40);
+    DWORD bytes{};
+    const auto desktop = GetThreadDesktop(GetCurrentThreadId());
+    if (length != 32 || !desktop || !GetUserObjectInformationW(desktop, UOI_NAME, desk, sizeof(desk), &bytes) ||
+        std::wstring(desk) != std::wstring(L"GothicTest-") + session)
+        return DdrawScope::Unknown;
+    const auto ddraw = GetModuleHandleW(L"ddraw.dll");
+    const auto pathLength = ddraw ? GetModuleFileNameW(ddraw, modulePath, MAX_PATH) : 0;
+    if (!pathLength || pathLength >= MAX_PATH) return DdrawScope::Unknown;
+    wchar_t system[MAX_PATH]{}, wow[MAX_PATH]{};
+    const auto n = GetSystemDirectoryW(system, MAX_PATH);
+    const auto w = GetSystemWow64DirectoryW(wow, MAX_PATH);
+    const auto matches = [&](const wchar_t* dir) {
+        return _wcsicmp(modulePath, (std::wstring(dir) + L"\\ddraw.dll").c_str()) == 0;
+    };
+    if ((n && n < MAX_PATH && matches(system)) || (w && w < MAX_PATH && matches(wow)))
+        return DdrawScope::System;
+    return DdrawScope::Unknown;
+}
 
 void silenceGame() {
     if (zsound) zsound->SetMasterVolume(0.0f);
@@ -499,8 +530,16 @@ Reply Session::run(const Command& command) {
             throw std::runtime_error("Loading screenshot unavailable");
         auto frame = command.action == Action::LoadingShot ? loading_->take(command.number)
             : beforePause_ && !pausedMenu_ ? *beforePause_ : capture();
+        const bool currentWorld = command.action == Action::Shot && !beforePause_ && loaded_ &&
+            menus_.empty() && !journal_ && !status_ && !pausedMenu_ && view_.drawn && ogame && player &&
+            !ogame->inLoadSaveGame && !ogame->IsOnPause() && !player->IsInGlobalCutscene() &&
+            !player->inventory2.IsOpen() && !inDialogue();
+        const auto evidence = assessCapture(privateDdrawScope(), currentWorld, frame);
+        const char* assessment = evidence == CaptureAssessment::Problematic
+            ? ",\"captureAssessment\":\"problematic-ddraw-world\""
+            : evidence == CaptureAssessment::Unknown ? ",\"captureAssessment\":\"unknown-ddraw\"" : "";
         return {"{\"width\":" + std::to_string(frame.width) + ",\"height\":" +
-                std::to_string(frame.height) + "}", std::move(frame.pixels)};
+                std::to_string(frame.height) + assessment + "}", std::move(frame.pixels)};
     }
     case Action::Place:
     case Action::Goto: {

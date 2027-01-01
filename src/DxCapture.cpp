@@ -124,6 +124,7 @@ Frame captureDxFrame() {
         if (rgba) for (UINT x = 0; x < stride; x += 4) std::swap(row[x], row[x+2]);
     }
     context->Unmap(staging.Get(), 0);
+    result.source = FrameSource::DxgiBack;
     return result;
 }
 

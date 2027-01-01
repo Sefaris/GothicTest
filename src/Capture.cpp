@@ -22,6 +22,7 @@ Frame capture() {
     result.pixels.resize(width * height * 4);
     if (!image->CopyTextureDataTo(0, result.pixels.data(), width * 4))
         throw std::runtime_error("Cannot copy screenshot pixels");
+    result.source = FrameSource::NativeFront;
     return result;
 }
 
