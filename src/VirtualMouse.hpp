@@ -9,12 +9,14 @@
 
 namespace gothicTest {
 bool testMouseSession();
+bool testFixtureSession();
 
 struct PointerSample {
     unsigned id;
     int dx, dy;
     bool left;
     int positionReads = 0, leftReads = 0, deviceReads = 0, inputUpdates = 0;
+    bool focused = true;
     void readPosition(float& x, float& y, float& wheel) {
         ++positionReads;
         x = static_cast<float>(dx);
@@ -26,11 +28,12 @@ struct PointerSample {
 };
 
 inline Reply pointerReceipt(const Command& command, bool before, std::optional<bool> paused,
-                            const std::vector<PointerSample>& samples, const Reply& state) {
+                            const std::vector<PointerSample>& samples, const Reply& state, bool ownedLive = false) {
     std::ostringstream out;
     out << std::boolalpha << R"({"surface":)" << quote(command.name)
         << R"(,"paused":)" << (!paused.has_value() ? "null" : *paused ? "true" : "false")
-        << R"(,"physicalBefore":)" << before
+        << R"(,"scope":)" << quote(ownedLive ? "owned-live" : "foreground-classic")
+        << R"(,"sessionOwned":true,"physicalBefore":)" << before
         << R"(,"restored":true,"released":true,"polls":[)";
     for (const auto& sample : samples) {
         if (&sample != &samples.front()) out << ',';
@@ -38,7 +41,7 @@ inline Reply pointerReceipt(const Command& command, bool before, std::optional<b
             << R"(,"left":)" << sample.left << R"(,"leftReads":)" << sample.leftReads
             << R"(,"positionReads":)" << sample.positionReads << R"(,"deviceReads":)" << sample.deviceReads
             << R"(,"inputUpdates":)" << sample.inputUpdates
-            << R"(,"focused":true,"isolated":true,"inputProcessed":true})";
+            << R"(,"focused":)" << sample.focused << R"(,"isolated":true,"inputProcessed":true})";
     }
     out << R"(],"state":)" << state.json << '}';
     return {out.str()};
@@ -94,6 +97,7 @@ struct PointerSource {
     PointerSample* refreshing = nullptr;
     bool cancelled = false;
     bool deviceChecked = false;
+    bool allowBackground = false;
     static inline thread_local PointerSource* current = nullptr;
     static PointerSource* active(const void* device) {
         return current && current->input == device ? current : nullptr;
@@ -107,6 +111,7 @@ struct PointerSource {
         return source->cancelled ? nullptr : source->sample;
     }
     static PointerSample* renderSample(const void* device);
+    static bool authorized();
     struct Bind {
         explicit Bind(PointerSource& source) {
             if (current) throw std::runtime_error("Nested virtual mouse");

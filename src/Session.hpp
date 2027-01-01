@@ -4,6 +4,7 @@
 #include "CommandCards.hpp"
 #include "DocumentModal.hpp"
 #include "PublicModal.hpp"
+#include "PublicFixture.hpp"
 #include "Frame.hpp"
 #include "Input.hpp"
 #include "LiveWorld.hpp"
@@ -32,6 +33,9 @@ public:
 private:
     Reply run(const Command& command);
     Reply virtualMouse(const Command& command);
+    Reply testFixture(const Command& command);
+    PublicFixture* pendingFixture_ = nullptr;
+    bool fixtureAllowed_ = false;
     unsigned mouseSequence_ = 0;
     GT_API::CGameManager& manager_;
     Channel& channel_;

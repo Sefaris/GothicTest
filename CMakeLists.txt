@@ -63,7 +63,7 @@ if(GOTHICTEST_BUILD_PLUGIN)
     target_link_libraries(GothicTestClassic PRIVATE union_api_lib)
 
     add_library(GothicTest SHARED ${adapter_sources} $<TARGET_OBJECTS:GothicTestClassic>
-        src/PublicModal.cpp src/PublicModal.hpp
+        src/PublicModal.cpp src/PublicModal.hpp src/PublicFixture.hpp src/PublicPointer.hpp
         src/Channel.cpp src/Channel.hpp src/CommandBuffer.hpp
         src/ShutdownTrace.cpp src/ShutdownTrace.hpp
         src/Protocol.cpp src/Protocol.hpp
@@ -92,9 +92,12 @@ if(BUILD_TESTING)
         target_compile_options(GothicProtocolTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME GothicProtocol COMMAND GothicProtocolTests)
-    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse SaveEvidence MobSafety Observation PublicModal)
+    foreach(feature ItemPlacement WeaponState PhysicalMouse LocalGeometry CardQueue WorldChange VirtualMouse SaveEvidence MobSafety Observation PublicModal PublicFixture)
         set(target Gothic${feature}Tests)
         add_executable(${target} tests/${feature}Tests.cpp)
+        if(feature STREQUAL "VirtualMouse")
+            target_sources(${target} PRIVATE src/Protocol.cpp)
+        endif()
         target_include_directories(${target} PRIVATE src)
         target_compile_features(${target} PRIVATE cxx_std_17)
         if(MSVC)

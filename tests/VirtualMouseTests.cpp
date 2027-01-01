@@ -7,6 +7,15 @@ using GT_VARIANT::PointerSource;
 int main() {
     unsigned id = 0;
     {
+        PointerSample sample{1, 0, 0, false};
+        sample.focused = false;
+        Command command{Action::VirtualMouse, "world"};
+        const auto result = pointerReceipt(command, false, false, {sample}, {"{}"}, true);
+        assert(result.json.find("\"scope\":\"owned-live\"") != std::string::npos);
+        assert(result.json.find("\"focused\":false") != std::string::npos);
+        assert(result.json.find("\"sessionOwned\":true") != std::string::npos);
+    }
+    {
         PointerSource source{&id, nullptr};
         PointerSample first{1, 17, -8, true}, next{2, -2, 0, false};
         bool focus = true;

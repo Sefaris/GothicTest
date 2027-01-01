@@ -111,13 +111,17 @@ bool Session::serve() {
     char observation[2]{};
     npcFrames_ = !externalClock_ && GetEnvironmentVariableA("GOTHIC_TEST_NPC_FRAME", observation, 2) == 1 &&
         observation[0] == '1' && LiveWorld::enableGeneration();
+    fixtureAllowed_ = testFixtureSession() && LiveWorld::enableGeneration();
+    const bool liveGeneration = externalClock_ && LiveWorld::enableGeneration();
     channel_.send({"{\"protocol\":1,\"bridgeVersion\":\"" GT_BRIDGE_VERSION "\",\"appearance\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
         ",\"navigationCards\":true,\"saveSlots\":true,\"debugOverlay\":true" +
         (externalClock_ && capture_ ? ",\"liveShot\":true" : "") +
         (npcFrames_ ? ",\"npcFrame\":1" : "") +
         (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
-        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true,\"lootSource\":1,\"worldView\":1,\"publicModal\":1" : "") +
+        (liveGeneration && testMouseSession() ? ",\"virtualPointer\":1" : "") +
+        (fixtureAllowed_ ? ",\"testFixture\":1" : "") +
+        (liveGeneration ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true,\"lootSource\":1,\"worldView\":1,\"publicModal\":1" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
@@ -205,6 +209,7 @@ void Session::advance(int count) {
             if (status_) status_->Render();
             else {
                 PublicModal::Render modal(publicModal_, liveEvents ? LiveWorld::generation() : 0, frame_ + i + 1);
+                PublicFixture::Render fixture(pendingFixture_);
                 view_.render();
                 alpha_ = readAlphaStats();
                 ogame->RenderBlit();
@@ -278,7 +283,7 @@ void Session::load(int slot) {
     held_.clear();
     closeWorldPanels();
     beforePause_.reset();
-    if (externalClock_ || npcFrames_) LiveWorld::invalidate();
+    if (externalClock_ || npcFrames_ || fixtureAllowed_) LiveWorld::invalidate();
     loaded_ = false;
     view_ = {};
     alpha_ = {};
@@ -359,6 +364,32 @@ Reply Session::save(int slot, bool overwrite) {
     return result;
 }
 
+Reply Session::testFixture(const Command& command) {
+    if (!fixtureAllowed_ || !validFixtureName(command.name))
+        throw std::runtime_error("Test fixture requires an explicitly opted-in bridge session");
+    if (status_ || !menus_.empty() || journal_ || !held_.empty() || physicalMouse_.requested() ||
+        video_ || pendingFixture_ || inDialogue() || trading() || player->inventory2.IsOpen() ||
+        player->IsDead() || player->IsUnconscious() || player->IsMovLock() ||
+        ogame->inLoadSaveGame || ogame->IsOnPause() || observeDocument().open ||
+        (zCConsole::cur_console && zCConsole::cur_console->IsVisible()) ||
+        publicModal_.current(LiveWorld::generation(), frame_))
+        throw std::runtime_error("Test fixture requires idle gameplay");
+    const auto generation = LiveWorld::generation();
+    auto* const world = ogame->GetGameWorld();
+    auto* const hero = player;
+    if (!generation || !world) throw std::runtime_error("Fixture generation unavailable");
+    PublicFixture fixture(command.name);
+    struct Clear { PublicFixture*& target; ~Clear() { target = nullptr; } } clear{pendingFixture_};
+    pendingFixture_ = &fixture;
+    advance(1);
+    if (!ogame || ogame->GetGameWorld() != world || player != hero ||
+        LiveWorld::generation() != generation)
+        throw std::runtime_error("Fixture changed world or generation; outcome unconfirmed");
+    return {std::string("{\"schema\":1,\"fixture\":") + quote(command.name) +
+        ",\"status\":" + quote(fixture.status()) + ",\"generation\":" + std::to_string(generation) +
+        ",\"frame\":" + std::to_string(frame_) + ",\"proof\":false}"};
+}
+
 Reply Session::run(const Command& command) {
     if (command.action == Action::SaveSlots) return listSlots(manager_);
     if (command.action == Action::Live && command.name == "physicalmouse" && command.keys.size() == 1) {
@@ -412,6 +443,7 @@ Reply Session::run(const Command& command) {
         (!loaded_ || !ogame || !player || !ogame->GetGameWorld()))
         throw std::runtime_error("Call game.load(slot) or game.newGame() first");
     switch (command.action) {
+    case Action::TestFixture: return testFixture(command);
     case Action::Overlay:
         cards_.update(command.label);
         return {"true"};

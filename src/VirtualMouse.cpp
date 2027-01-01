@@ -1,4 +1,5 @@
 #include "VirtualMouse.hpp"
+#include "PublicPointer.hpp"
 #include "Session.hpp"
 #include "Capture.hpp"
 #include "Channel.hpp"
@@ -11,16 +12,26 @@
 namespace gothicTest::GT_VARIANT {
 using namespace GT_API;
 namespace {
+bool ownedWindow(HWND window) {
+    DWORD pid = 0;
+    return window && window == hWndApp && IsWindow(window) && !IsIconic(window) &&
+        GetWindowThreadProcessId(window, &pid) && pid == GetCurrentProcessId();
+}
 bool foreground(HWND window) {
-    return window && window == hWndApp && GetForegroundWindow() == window &&
-        IsWindowVisible(window) && !IsIconic(window);
+    return ownedWindow(window) && GetForegroundWindow() == window && IsWindowVisible(window);
 }
 }
 
 PointerSample* PointerSource::renderSample(const void* device) {
     return observe(device, [&](void* window) {
-        return device == zinput && foreground(static_cast<HWND>(window));
+        const auto hwnd = static_cast<HWND>(window);
+        const bool focused = foreground(hwnd);
+        if (!focused) current->sample->focused = false;
+        return device == zinput && (current->allowBackground ? ownedWindow(hwnd) : focused);
     });
+}
+bool PointerSource::authorized() {
+    return zinput && renderSample(zinput) != nullptr;
 }
 
 Reply Session::virtualMouse(const Command& command) {
@@ -32,16 +43,22 @@ Reply Session::virtualMouse(const Command& command) {
     auto* const hero = loaded_ ? player : nullptr;
     auto* const world = loaded_ && game ? game->GetGameWorld() : nullptr;
     auto* const screen = menus_.empty() ? nullptr : menus_.back().screen;
-    if (externalClock_ || !visible_ || !input || physicalMouse_.requested() || video_ ||
+    const bool ownedLive = externalClock_ && testMouseSession();
+    if ((!ownedLive && (externalClock_ || !visible_)) || !testMouseSession() ||
+        (ownedLive && menu) || !input || physicalMouse_.requested() || video_ ||
         status_ || !held_.empty() || journal_ || view_.pose || view_.hideHud || titleView_.pose ||
         menu != (screen != nullptr) || (!menu && !loaded_))
-        throw std::runtime_error("Virtual mouse requires an idle headed classic session on the requested surface");
+        throw std::runtime_error("Virtual mouse requires an idle headed classic or opted-in owned Live world/paused surface");
     const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     PointerSource source{input, window};
+    source.allowBackground = ownedLive;
+    const unsigned generation = ownedLive ? LiveWorld::generation() : 0;
+    if (ownedLive && !generation) throw std::runtime_error("Live generation unavailable");
     const auto same = [&] { return input == zinput; };
     const auto enabled = [&] { return input->GetDeviceEnabled(zINPUT_MOUSE) != 0; };
     auto guard = [&] {
-        if (!same() || source.cancelled || !foreground(window))
+        if (!same() || source.cancelled || !(ownedLive ? ownedWindow(window) : foreground(window)) ||
+            (ownedLive && LiveWorld::generation() != generation))
             throw std::runtime_error("Virtual mouse lost focus or input isolation");
         if (!channel_.connected() || manager_.exitGame || std::chrono::steady_clock::now() >= limit)
             throw std::runtime_error("Virtual mouse interrupted or timed out");
@@ -66,6 +83,7 @@ Reply Session::virtualMouse(const Command& command) {
         PointerSource::Bind bind(source);
         samples = pointerGesture(mouseSequence_, command.number != 0, command.deltas, [&](PointerSample& sample) {
             guard();
+            sample.focused = foreground(window);
             if (!pumpMessages()) throw std::runtime_error("Session lost");
             guard();
             source.deviceChecked = false;
@@ -79,6 +97,8 @@ Reply Session::virtualMouse(const Command& command) {
             guard();
             if (enabled()) throw std::runtime_error("Mouse active after input refresh");
             source.sample = &sample;
+            {
+            PublicPointer::Render pointer(&PointerSource::authorized);
             if (menu) {
                 renderFrame(capture_, nullptr, [&] {
                     screen->Render();
@@ -98,15 +118,18 @@ Reply Session::virtualMouse(const Command& command) {
             } else {
                 advance(1);
             }
+            }
             source.sample = nullptr;
+            sample.focused = sample.focused && foreground(window);
             guard();
             if (enabled()) throw std::runtime_error("Mouse active after render");
         });
     });
     guard();
-    const auto state = menu ? inspectMenu(nullptr, journalFocus_) : inspect({Action::State}, frame_, alpha_);
+    const auto state = menu ? inspectMenu(nullptr, journalFocus_) :
+        (ownedLive ? modalState() : inspect({Action::State}, frame_, alpha_));
     std::optional<bool> pauseState;
     if (loaded_) pauseState = game->IsOnPause() != 0;
-    return pointerReceipt(command, before, pauseState, samples, state);
+    return pointerReceipt(command, before, pauseState, samples, state, ownedLive);
 }
 } // namespace gothicTest::GT_VARIANT

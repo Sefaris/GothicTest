@@ -34,10 +34,15 @@ BOOL WINAPI ignoreBlock(BOOL value) { return testSession() ? TRUE : block(value)
 
 namespace gothicTest {
 bool testMouseSession() {
-    // VirtualMouse is exclusive to classic tests. Do not register its device
-    // hooks alongside the native Live world lifecycle callbacks.
-    char live[2]{};
-    return testSession() &&
-        !(GetEnvironmentVariableA("GOTHIC_TEST_LIVE", live, 2) == 1 && live[0] == '1');
+    // Older Live sessions deliberately did not install these extra hooks.
+    // Keep that default; the owner must explicitly opt in to virtual-pointer Live.
+    char live[2]{}, opt[2]{};
+    const bool external = GetEnvironmentVariableA("GOTHIC_TEST_LIVE", live, 2) == 1 && live[0] == '1';
+    return testSession() && (!external ||
+        (GetEnvironmentVariableA("GOTHIC_TEST_LIVE_VIRTUAL_MOUSE", opt, 2) == 1 && opt[0] == '1'));
+}
+bool testFixtureSession() {
+    char opt[2]{};
+    return testSession() && GetEnvironmentVariableA("GOTHIC_TEST_FIXTURES", opt, 2) == 1 && opt[0] == '1';
 }
 }

@@ -20,6 +20,11 @@
 using namespace gothicTest;
 
 int main() {
+    const auto fixture = parse("testfixture practice-loot");
+    if (fixture.action != Action::TestFixture || fixture.name != "practice-loot") return 210;
+    for (auto line : {"testfixture", "testfixture SOTF_DEBUG", "testfixture x extra", "testfixture x;quit", "testfixture x/y", "testfixture x_1"}) {
+        try { parse(line); return 211; } catch (const std::invalid_argument&) {}
+    }
     const auto batch = parse("npcframe A B_1 C");
     if (batch.action != Action::NpcFrame || batch.keys != std::vector<std::string>{"A", "B_1", "C"}) return 208;
     for (auto line : {"npcframe", "npcframe A A", "npcframe A b", "npcframe A B C?"}) {

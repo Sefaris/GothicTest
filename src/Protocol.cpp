@@ -1,4 +1,5 @@
 #include "Protocol.hpp"
+#include "PublicFixture.hpp"
 #include "CommandBuffer.hpp"
 #include <algorithm>
 #include <charconv>
@@ -66,6 +67,11 @@ Command parse(const std::string& line) {
             std::any_of(label.text.begin(), label.text.end(), [](unsigned char ch) { return ch < 32 || ch == 127; }))
             throw std::invalid_argument("Expected printable overlay text up to 64 UTF-8 bytes");
         return result;
+    }
+    if (op == "testfixture") {
+        if (!validFixtureName(arg) || !count.empty())
+            throw std::invalid_argument("Expected testfixture NAME (lowercase letters, digits, hyphen)");
+        return {Action::TestFixture, arg};
     }
     if (op == "virtualmouse") {
         if (arg != "world" && arg != "menu" && arg != "paused")
