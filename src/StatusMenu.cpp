@@ -124,8 +124,14 @@ Reply Session::modalState() {
     if (externalClock_ && LiveWorld::generation()) {
         const auto doc = documentState();
         reply.json.pop_back();
-        // Public engine indicators only. A custom panel can hide the HUD
-        // even after the frame pump has resumed the world.
+        const auto generation = LiveWorld::generation();
+        const auto input = status_ ? 0u : publicModal_.current(generation, frame_);
+        reply.json += ",\"publicModal\":";
+        if (!input) reply.json += "null";
+        else reply.json += "{\"tick\":" + std::to_string(frame_) +
+            ",\"stateGeneration\":" + std::to_string(generation) +
+            ",\"backKey\":" + (input == 2 ? "\"esc\"" : "null") + "}";
+        // HUD visibility is independent of input ownership.
         reply.json += ",\"document\":" + doc.json + ",\"worldView\":{\"paused\":" +
             (ogame->IsOnPause() ? "true" : "false") + ",\"showPlayerStatus\":" +
             (ogame->GetShowPlayerStatus() ? "true" : "false") + "}}";

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Expose an optional per-render public modal report and enabled Live screenshot capture independently of HUD visibility.
+
 Keep tracking loot panel replacements between closed samples until world reset.
 
 Expose Live pause and player HUD indicators under optional `worldView: 1`. Track observed loot pane replacements independently of owner verification.

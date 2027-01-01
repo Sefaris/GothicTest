@@ -3,6 +3,7 @@
 #include "Engine.hpp"
 #include "CommandCards.hpp"
 #include "DocumentModal.hpp"
+#include "PublicModal.hpp"
 #include "Frame.hpp"
 #include "Input.hpp"
 #include "LiveWorld.hpp"
@@ -41,6 +42,7 @@ private:
     Reply modalState();
     Reply documentState();
     DocumentRevision documentRevision_;
+    PublicModal publicModal_;
     void statusLoop(GT_API::zCMenu& menu, std::unique_ptr<KeyHold>& pulse, int frames);
     bool loaded_ = false;
     bool capture_ = true;

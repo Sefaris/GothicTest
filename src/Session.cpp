@@ -114,9 +114,10 @@ bool Session::serve() {
     channel_.send({"{\"protocol\":1,\"bridgeVersion\":\"" GT_BRIDGE_VERSION "\",\"appearance\":1,\"pid\":" + std::to_string(GetCurrentProcessId()) +
         ",\"window\":" + std::to_string(reinterpret_cast<std::uintptr_t>(hWndApp)) +
         ",\"navigationCards\":true,\"saveSlots\":true,\"debugOverlay\":true" +
+        (externalClock_ && capture_ ? ",\"liveShot\":true" : "") +
         (npcFrames_ ? ",\"npcFrame\":1" : "") +
         (mouseAllowed_ ? ",\"physicalMouse\":true" : "") +
-        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true,\"lootSource\":1,\"worldView\":1" : "") +
+        (externalClock_ && LiveWorld::enableGeneration() ? ",\"dialogReceipts\":true,\"localGeometry\":true,\"mobInteraction\":true,\"documentModal\":true,\"lootSource\":1,\"worldView\":1,\"publicModal\":1" : "") +
         ",\"live\":true,\"gameActions\":true,\"perception\":true,\"maneuvers\":true,\"passages\":true,\"combatEvents\":true,\"attackIds\":true,\"localWaypoints\":true,\"dialogHistory\":true,\"liveJournal\":true,\"liveInventoryCursor\":true,\"combatCursor\":true,\"playerActions\":true,\"commandCards\":true,\"multiProcess\":" + (GetModuleHandleW(L"MultiProcess.asi") ? "true}" : "false}")});
     std::string line;
     while (!manager_.exitGame && (deferred_ || channel_.receive(line, externalClock_))) {
@@ -199,10 +200,11 @@ void Session::advance(int count) {
         LiveEvents::Scope captureEvents(liveEvents, frame_ + i + 1);
         LiveHits::Scope hits(externalClock_ && loaded_ && !status_ ? &liveWorld_ : nullptr, frame_ + i + 1);
         if (liveEvents) mobInputTrace().beginFrame();
-        renderFrame(capture_ && i == renders - 1, recording, [this] {
+        renderFrame(capture_ && i == renders - 1, recording, [this, liveEvents, i] {
             auto cards = cards_.views();
             if (status_) status_->Render();
             else {
+                PublicModal::Render modal(publicModal_, liveEvents ? LiveWorld::generation() : 0, frame_ + i + 1);
                 view_.render();
                 alpha_ = readAlphaStats();
                 ogame->RenderBlit();
@@ -317,6 +319,7 @@ void Session::load(int slot) {
     if (ogame->IsOnPause()) ogame->Unpause();
     frame_ = 0;
     liveWorld_.reset();
+    publicModal_ = {};
     // Let views that pause the game while preparing their data finish and
     // redraw before exposing the first screenshot to the runner.
     int readyFrames = 0;
