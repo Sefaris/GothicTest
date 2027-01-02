@@ -1,25 +1,14 @@
 # Changelog
 
-## Unreleased
+## [0.1.27](https://github.com/Sefaris/GothicTest/releases/tag/v0.1.27) - 2027-01-01
 
-## 0.1.27 - 2027-01-01
+- Add opt-in Live virtual-pointer and named fixture contracts for cooperating custom UI providers. Dispatch Back through the panel's own handler and report consumption, not guaranteed closure.
+- Expose optional per-render modal reports, pause and player HUD indicators (`worldView: 1`), and Live screenshot capture independently of HUD visibility.
+- Track observed loot-pane replacements until world reset. Optional `lootSource: 1` reports verified owners, closure and explicit unknown state on both engines.
+- Report the DLL product version, add optional classic protocol 1 `npcframe` reads with lifecycle checks, and expose active Gothic II belts and visible model equipment.
+- Preserve raw capture evidence while marking uniform hidden-system-DirectDraw world frames or uncertain provenance diagnostic-only. This is not a capture backend fix.
 
-Expose explicitly opted-in owned Live virtual-pointer and named fixture contracts. Add scoped per-render Back dispatch through a cooperating panel's normal handler; receipt proves consumption, never closure.
-
-Preserve raw capture evidence while marking the known hidden-system-DirectDraw uniform-world-frame path and uncertain provenance as diagnostic-only. The diagnostic change is tested offline; it does not repair hidden DirectDraw capture.
-
-Isolated SK9 testing verified actual cooperating SOTF menu pointer use, fixture preparation with independent evidence, and details-first Back. Known issue: virtual-pointer motion in the nonpausing SOTF character sheet can also move the in-game camera behind the panel. This release does not claim that issue is resolved or that the freshly rebuilt release binaries themselves were used in the earlier live tests.
-
-
-Expose an optional per-render public modal report and enabled Live screenshot capture independently of HUD visibility.
-
-Keep tracking loot panel replacements between closed samples until world reset.
-
-Expose Live pause and player HUD indicators under optional `worldView: 1`. Track observed loot pane replacements independently of owner verification.
-
-Add optional Live `lootSource: 1` for verified open pane owners, stamped closure and explicit unknown state on both engines.
-
-Report the DLL product version and add an optional protocol 1 classic `npcframe` read with lifecycle checks. Expose active G2 belts for the hero and classic samples and visible model equipment in Live.
+Isolated live tests on source-equivalent builds verified cooperating pointer, fixture and details-first Back behavior. The published binary passed offline and CI checks; the capture assessment change has offline coverage only. Virtual-pointer motion in a cooperating nonpausing custom panel can still move the game camera behind it.
 
 ## 0.1.26 - 2026-12-31
 
